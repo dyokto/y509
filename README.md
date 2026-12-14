@@ -14,6 +14,9 @@ Built on the [Charm](https://charm.sh) v2 stack: [Bubble Tea](https://charm.land
   <img alt="y509 opens a five-certificate bundle: the list shows one leaf expired and one with 4 days left, validating the leaf says the chain links up to a root that is not in the system trust store, and the Findings tab reports a redundant root and leaf-not-first order" src="demo/demo-light.gif" width="800">
 </picture>
 
+> [!IMPORTANT]
+> y509 is past 1.0 and in maintenance: releases carry fixes and updates for spec changes.
+
 Docs: <https://dyokto.github.io/y509/docs/>. The [quick start](docs/quickstart.md) runs `y509 validate` on a chain with a missing intermediate, one sent in the wrong order, and a correct one, offline.
 
 ## Install

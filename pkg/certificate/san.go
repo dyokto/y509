@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // oidSubjectAltName is the subject alternative name extension.
@@ -72,36 +73,8 @@ func OtherSANs(cert *x509.Certificate) []OtherSAN {
 		return nil
 	}
 
-	var raw []byte
-	for _, ext := range cert.Extensions {
-		if ext.Id.Equal(oidSubjectAltName) {
-			raw = ext.Value
-			break
-		}
-	}
-	if len(raw) == 0 {
-		return nil
-	}
-
-	var seq asn1.RawValue
-	if _, err := asn1.Unmarshal(raw, &seq); err != nil {
-		logger.Debug("Subject alternative name extension did not parse as a sequence")
-		return nil
-	}
-	if !seq.IsCompound || seq.Class != asn1.ClassUniversal || seq.Tag != asn1.TagSequence {
-		return nil
-	}
-
 	var out []OtherSAN
-	rest := seq.Bytes
-	for len(rest) > 0 {
-		var name asn1.RawValue
-		var err error
-		rest, err = asn1.Unmarshal(rest, &name)
-		if err != nil {
-			logger.Debug("Stopped reading subject alternative names at a malformed entry")
-			break
-		}
+	for _, name := range sanEntries(cert) {
 		if name.Class != asn1.ClassContextSpecific {
 			continue
 		}
@@ -131,6 +104,45 @@ func OtherSANs(cert *x509.Certificate) []OtherSAN {
 		out[i].Value = sanitizeSANText(out[i].Value)
 	}
 
+	return out
+}
+
+// sanEntries returns each GeneralName in the subject alternative name
+// extension as it is encoded, with no check of its class or tag. It stops at
+// the first entry that does not parse, keeping the ones before it.
+func sanEntries(cert *x509.Certificate) []asn1.RawValue {
+	var raw []byte
+	for _, ext := range cert.Extensions {
+		if ext.Id.Equal(oidSubjectAltName) {
+			raw = ext.Value
+			break
+		}
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+
+	var seq asn1.RawValue
+	if _, err := asn1.Unmarshal(raw, &seq); err != nil {
+		logger.Debug("Subject alternative name extension did not parse as a sequence")
+		return nil
+	}
+	if !seq.IsCompound || seq.Class != asn1.ClassUniversal || seq.Tag != asn1.TagSequence {
+		return nil
+	}
+
+	var out []asn1.RawValue
+	rest := seq.Bytes
+	for len(rest) > 0 {
+		var name asn1.RawValue
+		var err error
+		rest, err = asn1.Unmarshal(rest, &name)
+		if err != nil {
+			logger.Debug("Stopped reading subject alternative names at a malformed entry")
+			break
+		}
+		out = append(out, name)
+	}
 	return out
 }
 
@@ -258,4 +270,89 @@ func registeredIDString(name asn1.RawValue) string {
 		return notDecoded(len(name.Bytes))
 	}
 	return oid.String()
+}
+
+// generalNameForms names RFC 5280's nine GeneralName forms by tag number and
+// says which are constructed. The module uses IMPLICIT tags, so a form is
+// constructed when its underlying type is a SEQUENCE; directoryName is too,
+// because Name is a CHOICE and a CHOICE is always tagged explicitly.
+var generalNameForms = [...]struct {
+	name        string
+	constructed bool
+}{
+	{"otherName", true},
+	{"rfc822Name", false},
+	{"dNSName", false},
+	{"x400Address", true},
+	{"directoryName", true},
+	{"ediPartyName", true},
+	{"uniformResourceIdentifier", false},
+	{"iPAddress", false},
+	{"registeredID", false},
+}
+
+// misencodedSANs describes each SAN entry that is not a well-formed
+// GeneralName, and each SPIFFE ID sitting in a dNSName or rfc822Name.
+//
+// crypto/x509 skips an entry whose identifier byte is not one it expects, so
+// cert.URIs and cert.DNSNames never show these. A parser that matches on the
+// tag number alone does not skip them: Istio's ExtractIDsFromSAN read a 0x46
+// or 0xa6 entry as a URI and took the SPIFFE ID in it as an identity
+// (GHSA-jjv7-h974-mjch). A SPIFFE ID in a dNSName is the same problem from the
+// other side, since istiod also read those as identities.
+func misencodedSANs(cert *x509.Certificate) []string {
+	var out []string
+	for _, name := range sanEntries(cert) {
+		id := name.FullBytes[0]
+		value := sanEntryText(name)
+
+		// The tag number comes first: with it out of range there is no form
+		// to name, whatever the class.
+		if name.Tag >= len(generalNameForms) {
+			out = append(out, fmt.Sprintf("SAN entry 0x%02x holding %q is no GeneralName form; Go skips it, and so does any client that parses it correctly; reissue without it",
+				id, value))
+			continue
+		}
+
+		var reason string
+		switch form := generalNameForms[name.Tag]; {
+		case name.Class != asn1.ClassContextSpecific:
+			reason = "is not context-specific"
+		case name.IsCompound && !form.constructed:
+			reason = "is constructed, but " + form.name + " is primitive"
+		case !name.IsCompound && form.constructed:
+			reason = "is primitive, but " + form.name + " is constructed"
+		}
+		if reason != "" {
+			out = append(out, fmt.Sprintf("SAN entry 0x%02x holding %q %s; Go skips it, but a parser that checks only the tag number reads it as %s (Istio GHSA-jjv7-h974-mjch); reissue without it",
+				id, value, reason, generalNameForms[name.Tag].name))
+			continue
+		}
+
+		if (name.Tag == 1 || name.Tag == 2) && strings.HasPrefix(strings.ToLower(value), "spiffe://") {
+			out = append(out, fmt.Sprintf("%s %q is a SPIFFE ID; no host or mailbox matches it, but a SAN reader that takes every entry as an identity will; put it in a URI SAN",
+				generalNameForms[name.Tag].name, value))
+		}
+	}
+	return out
+}
+
+// sanEntryText renders a SAN entry's contents for a finding: the string a
+// constructed entry wraps, or the bytes as text with control characters
+// stripped, or a size when neither leaves anything to show.
+func sanEntryText(name asn1.RawValue) string {
+	if name.IsCompound {
+		var inner asn1.RawValue
+		if rest, err := asn1.Unmarshal(name.Bytes, &inner); err == nil && len(rest) == 0 && inner.Class == asn1.ClassUniversal {
+			if text := sanitizeSANText(stringOrSize(inner)); text != "" {
+				return text
+			}
+		}
+	}
+	if utf8.Valid(name.Bytes) {
+		if text := sanitizeSANText(string(name.Bytes)); text != "" {
+			return text
+		}
+	}
+	return notDecoded(len(name.Bytes))
 }

@@ -32,7 +32,8 @@ inputs:
       is stale, badly signed, out of scope or unreachable; "conformance" is a certificate clients reject on its own
       terms: a SHA-1 or MD5 signature, an RSA key under 2048 bits, a host name
       only in the common name, a served CT precertificate, a critical extension
-      Go does not process, or too few SCTs for Chrome's CT policy; "policy" is a
+      Go does not process, a mis-encoded SAN entry, or too few SCTs for
+      Chrome's CT policy; "policy" is a
       certificate that breaks the policy given by "policy". Use "none" to
       report without ever failing.
     required: false

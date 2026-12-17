@@ -39,8 +39,8 @@ type JSONReport struct {
 	Connection *JSONConnection `json:"connection,omitempty"`
 	// Conformance is what each certificate breaks of the rules clients enforce:
 	// a weak signature, a weak key, a name only in the common name, a served
-	// precertificate, a critical extension Go does not process. Its own ok,
-	// for the same reason as Revocation.
+	// precertificate, a critical extension Go does not process, a mis-encoded
+	// SAN entry. Its own ok, for the same reason as Revocation.
 	Conformance JSONConformance `json:"conformance"`
 	// Revocation judges what the server stapled and, with --check-crl, what
 	// the CRLs say. It has its own ok rather than adding to
@@ -359,7 +359,8 @@ type JSONConformance struct {
 	OK bool `json:"ok"`
 	// Findings use the same shape as the presentation ones. Problem is one of
 	// "weak signature", "weak key", "no SAN", "precertificate", "unhandled
-	// critical extension" or, from validate only, "insufficient SCTs". Always
+	// critical extension", "mis-encoded SAN" or, from validate only,
+	// "insufficient SCTs". Always
 	// an array, never null.
 	Findings []JSONFinding `json:"findings"`
 	// CTPolicy is set by validate: "met", "not met", or "not judged:

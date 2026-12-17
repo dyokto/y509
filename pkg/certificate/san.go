@@ -72,36 +72,8 @@ func OtherSANs(cert *x509.Certificate) []OtherSAN {
 		return nil
 	}
 
-	var raw []byte
-	for _, ext := range cert.Extensions {
-		if ext.Id.Equal(oidSubjectAltName) {
-			raw = ext.Value
-			break
-		}
-	}
-	if len(raw) == 0 {
-		return nil
-	}
-
-	var seq asn1.RawValue
-	if _, err := asn1.Unmarshal(raw, &seq); err != nil {
-		logger.Debug("Subject alternative name extension did not parse as a sequence")
-		return nil
-	}
-	if !seq.IsCompound || seq.Class != asn1.ClassUniversal || seq.Tag != asn1.TagSequence {
-		return nil
-	}
-
 	var out []OtherSAN
-	rest := seq.Bytes
-	for len(rest) > 0 {
-		var name asn1.RawValue
-		var err error
-		rest, err = asn1.Unmarshal(rest, &name)
-		if err != nil {
-			logger.Debug("Stopped reading subject alternative names at a malformed entry")
-			break
-		}
+	for _, name := range sanEntries(cert) {
 		if name.Class != asn1.ClassContextSpecific {
 			continue
 		}
@@ -131,6 +103,45 @@ func OtherSANs(cert *x509.Certificate) []OtherSAN {
 		out[i].Value = sanitizeSANText(out[i].Value)
 	}
 
+	return out
+}
+
+// sanEntries returns each GeneralName in the subject alternative name
+// extension as it is encoded, with no check of its class or tag. It stops at
+// the first entry that does not parse, keeping the ones before it.
+func sanEntries(cert *x509.Certificate) []asn1.RawValue {
+	var raw []byte
+	for _, ext := range cert.Extensions {
+		if ext.Id.Equal(oidSubjectAltName) {
+			raw = ext.Value
+			break
+		}
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+
+	var seq asn1.RawValue
+	if _, err := asn1.Unmarshal(raw, &seq); err != nil {
+		logger.Debug("Subject alternative name extension did not parse as a sequence")
+		return nil
+	}
+	if !seq.IsCompound || seq.Class != asn1.ClassUniversal || seq.Tag != asn1.TagSequence {
+		return nil
+	}
+
+	var out []asn1.RawValue
+	rest := seq.Bytes
+	for len(rest) > 0 {
+		var name asn1.RawValue
+		var err error
+		rest, err = asn1.Unmarshal(rest, &name)
+		if err != nil {
+			logger.Debug("Stopped reading subject alternative names at a malformed entry")
+			break
+		}
+		out = append(out, name)
+	}
 	return out
 }
 

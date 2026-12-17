@@ -38,6 +38,8 @@ jobs:
     - name: Fuzz
       run: |
         go test ./pkg/certificate -run '^$' -fuzz '^FuzzParseCertificatesReport$' -fuzztime 20s
+        go test ./pkg/certificate -run '^$' -fuzz '^FuzzSCTs$' -fuzztime 20s
+        go test ./pkg/certificate -run '^$' -fuzz '^FuzzOtherSANs$' -fuzztime 20s
         go test ./internal/truststore -run '^$' -fuzz '^FuzzReadIntermediates$' -fuzztime 20s
 
     - name: Coverage threshold

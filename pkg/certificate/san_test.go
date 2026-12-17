@@ -53,7 +53,7 @@ func sanCert(t *testing.T, names []asn1.RawValue) *x509.Certificate {
 	return cert
 }
 
-func concatRaw(t *testing.T, values []asn1.RawValue) []byte {
+func concatRaw(t testing.TB, values []asn1.RawValue) []byte {
 	t.Helper()
 	var out []byte
 	for _, v := range values {
@@ -68,7 +68,7 @@ func concatRaw(t *testing.T, values []asn1.RawValue) []byte {
 
 // otherNameValue builds an otherName: the type OID, then the value inside an
 // explicit [0].
-func otherNameValue(t *testing.T, oid asn1.ObjectIdentifier, value asn1.RawValue) asn1.RawValue {
+func otherNameValue(t testing.TB, oid asn1.ObjectIdentifier, value asn1.RawValue) asn1.RawValue {
 	t.Helper()
 
 	oidDER, err := asn1.Marshal(oid)

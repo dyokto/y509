@@ -55,7 +55,7 @@ A valid certificate must render completely. A malformed one is a finding.
 
 ## Later
 
-- **Install docs for the other packages.** winget (`kanywst.y509`), nixpkgs (`y509`) and the AUR (`y509-bin`, maintained by someone else) carry y509, but the README and `docs/guide/install.md` list only Homebrew, Scoop and `go install`.
+- **Landing page installs.** The README and `docs/guide/install.md` list winget, nixpkgs and the AUR; the landing page still shows only Homebrew, Scoop and `go install`.
 - **Malformed-certificate fixtures.** One shared helper instead of every package building its own.
 
 ## Non-goals

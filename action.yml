@@ -184,11 +184,14 @@ runs:
 
         if [ "$archive" = "zip" ]; then
           # Git Bash on the Windows runners does not always carry unzip, but
-          # the bsdtar shipped with Windows reads a zip perfectly well.
+          # the bsdtar shipped with Windows reads a zip perfectly well. Call it
+          # by path: the tar first on Git Bash's PATH is GNU tar, which cannot
+          # read a zip and takes the "D:" of a runner path for a remote host.
           if command -v unzip >/dev/null 2>&1; then
             unzip -q -o "${workdir}/${asset}" -d "$workdir"
           else
-            tar -xf "${workdir}/${asset}" -C "$workdir"
+            bsdtar="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"
+            (cd "$workdir" && "$bsdtar" -xf "$asset")
           fi
         else
           tar -xzf "${workdir}/${asset}" -C "$workdir"

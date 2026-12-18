@@ -4,7 +4,7 @@ Themes, not dates. Nothing here is a commitment; the [issue tracker](https://git
 
 y509 answers two questions: *does this chain verify*, and *was it served correctly*. A check belongs here only if it predicts a client failure. It is not a general TLS scanner.
 
-Current release: v1.18.0. Landscape last reviewed 2026-09-17.
+Current release: v1.20.0. Landscape last reviewed 2026-09-17.
 
 ## Why it exists
 
@@ -17,17 +17,17 @@ Current release: v1.18.0. Landscape last reviewed 2026-09-17.
 
 ## Next
 
-- **Presentation rules not yet met.** `duplicate` and `unrelated` give no why or fix, and `missing issuer` and `out of order` give no fix. `validate` does not name the verifier or the trust source. The landing page lists none of the subcommand flags.
+- **Presentation rules not yet met.** `redundant root` gives no explicit fix. `validate` does not name the verifier or the trust source. The landing page lists none of the subcommand flags.
 
 ## Keeping up with X.509
 
 A valid certificate must render completely. A malformed one is a finding.
 
-- **Presentation findings.** `missing issuer`, `redundant root`, `out of order`, `duplicate` and `unrelated`, judged on the chain as sent, under `presentation.findings` and gated by `fail-on: mis-served`. A missing issuer carries the AIA URL to fetch it from.
+- **Presentation findings.** `missing issuer`, `redundant root`, `out of order`, `duplicate` and `unrelated`, judged on the chain as sent, under `presentation.findings` and gated by `fail-on: mis-served`. A missing issuer carries the AIA URL to fetch it from. `missing issuer`, `out of order`, `duplicate` and `unrelated` say why and what to change in the served chain.
 - **Unreadable blocks.** A block that does not parse is listed under `unparsed` and in the TUI, never dropped.
 - **Revocation findings.** Stapled responses are judged under `revocation`, gated by `fail-on: revocation`.
 - **Opt-in CRL check.** `validate --check-crl` fetches the CRL each certificate in the verified path points at, anchor excluded, checks its signature against the issuer, and reports `revoked in CRL`, `stale CRL`, `CRL signature invalid`, `CRL out of scope` or `CRL unavailable` under `revocation`, after checking the CRL's issuing distribution point covers the certificate. `revocation.crl` lists every certificate checked, good ones included. HTTP only. A CRL that verified is cached under the user cache directory for up to an hour, never past `nextUpdate`, and re-verified each time; one that no longer verifies is refetched. OCSP is not fetched.
-- **Conformance findings.** Hand-rolled rather than zlint, which mostly checks a CA's obligations and predicts no client failure. `conformance` reports a SHA-1 or MD5 signature, RSA under 2048 bits and a CN-only server certificate, gated by `fail-on: conformance`.
+- **Conformance findings.** Hand-rolled rather than zlint, which mostly checks a CA's obligations and predicts no client failure. `conformance` reports a SHA-1 or MD5 signature, RSA under 2048 bits, a CN-only server certificate and a mis-encoded SAN entry (wrong class, constructed bit or tag, which Go skips but a tag-number-only parser reads as a name, as in Istio's GHSA-jjv7-h974-mjch, or a SPIFFE ID in a dNSName or rfc822Name), gated by `fail-on: conformance`.
 - **FIPS policy.** `validate --policy fips` reports `unapproved signature` and `unapproved key` under `policy`, against the rules Go's `fips140=only` mode enforces. Opt-in, since only FIPS-mode clients reject these.
 - **PQC policy.** `validate --policy pqc` accepts only ML-DSA or SLH-DSA signatures and ML-DSA, SLH-DSA or ML-KEM keys. `fips` accepts ML-KEM keys too.
 - **Post-quantum names.** The floor is Go 1.27, which decodes ML-DSA itself. A signature or key algorithm Go does not know is named from its OID (`RawSignatureAlgorithm`, the SPKI): all twelve SLH-DSA parameter sets, or `unknown (OID …)`. Composite ML-DSA waits for its OIDs to leave draft. The FreeBSD port needs `USES=go:1.27,modules` from the release that raised the floor.
@@ -55,7 +55,7 @@ A valid certificate must render completely. A malformed one is a finding.
 
 ## Later
 
-- **Packaging.** winget (#138), AUR and nix (#139). Scoop already updates itself.
+- **Install docs for the other packages.** winget (`kanywst.y509`), nixpkgs (`y509`) and the AUR (`y509-bin`, maintained by someone else) carry y509, but the README and `docs/guide/install.md` list only Homebrew, Scoop and `go install`.
 - **Malformed-certificate fixtures.** One shared helper instead of every package building its own.
 
 ## Non-goals

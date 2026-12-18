@@ -27,7 +27,7 @@ y509 validate example.com:443 --json | jq .
       {
         "problem": "missing issuer",
         "subject": "*.example.com",
-        "detail": "the chain stops at a certificate that is not a CA; its issuer \"YR2\" was never sent, so a client that does not chase AIA (curl, Go, Java) cannot build a chain",
+        "detail": "the chain stops at a certificate that is not a CA; its issuer \"YR2\" was never sent, so a client that does not chase AIA (curl, Go, Java) cannot build a chain; fetch the intermediate from the AIA URL and send it right after this certificate",
         "fetchUrls": ["http://yr2.i.lencr.org/"]
       }
     ]

@@ -48,7 +48,8 @@ Chain as presented:
   • missing issuer: *.badssl.com
     the chain stops at a certificate that is not a CA; its issuer "YR2" was
     never sent, so a client that does not chase AIA (curl, Go, Java) cannot
-    build a chain
+    build a chain; fetch the intermediate from the AIA URL and send it right
+    after this certificate
     fetch from: http://yr2.i.lencr.org/
 ```
 

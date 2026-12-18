@@ -56,6 +56,9 @@ func TestAnalyzeChain_MissingIntermediate(t *testing.T) {
 			if !strings.Contains(finding.Detail, "Issuing CA") {
 				t.Errorf("the finding does not name the missing issuer: %q", finding.Detail)
 			}
+			if !strings.Contains(finding.Detail, "right after this certificate") {
+				t.Errorf("the finding does not say how to fix it: %q", finding.Detail)
+			}
 		}
 	}
 }
@@ -106,6 +109,7 @@ func TestAnalyzeChain_OutOfOrder(t *testing.T) {
 	if !hasProblem(report, ProblemOutOfOrder) {
 		t.Errorf("a chain sent intermediate-first was not reported; findings: %v", problemNames(report))
 	}
+	wantFix(t, report, ProblemOutOfOrder, "send the leaf first")
 }
 
 // TestAnalyzeChain_Duplicate covers the same certificate sent twice.
@@ -118,6 +122,7 @@ func TestAnalyzeChain_Duplicate(t *testing.T) {
 	if !hasProblem(report, ProblemDuplicate) {
 		t.Errorf("a duplicated certificate was not reported; findings: %v", problemNames(report))
 	}
+	wantFix(t, report, ProblemDuplicate, "remove the repeat")
 }
 
 // TestAnalyzeChain_Unrelated covers a certificate that belongs to no chain in
@@ -134,6 +139,7 @@ func TestAnalyzeChain_Unrelated(t *testing.T) {
 	if !hasProblem(report, ProblemUnrelated) {
 		t.Errorf("a stranger in the bundle was not reported; findings: %v", problemNames(report))
 	}
+	wantFix(t, report, ProblemUnrelated, "remove it from the chain")
 }
 
 // TestAnalyzeChain_SelfSignedAlone covers a single self-signed certificate: it
@@ -362,5 +368,16 @@ func TestAnalyzeChain_CrossSignedSameSubjectTerminus(t *testing.T) {
 	if hasProblem(report, ProblemMissingIssuer) {
 		t.Errorf("the intermediate is a CA, so no missing issuer should be reported; findings: %v",
 			problemNames(report))
+	}
+}
+
+// wantFix checks that every finding of the given kind says what to do about it,
+// not only what is wrong.
+func wantFix(t *testing.T, report *ChainReport, problem ChainProblem, fix string) {
+	t.Helper()
+	for _, finding := range report.Findings {
+		if finding.Problem == problem && !strings.Contains(finding.Detail, fix) {
+			t.Errorf("%s: detail %q does not contain the fix %q", problem, finding.Detail, fix)
+		}
 	}
 }

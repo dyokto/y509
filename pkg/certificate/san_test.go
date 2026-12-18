@@ -15,7 +15,7 @@ import (
 
 // sanCert signs a certificate carrying the given raw subject alternative name
 // extension, so the test exercises a real parse rather than a struct literal.
-func sanCert(t *testing.T, names []asn1.RawValue) *x509.Certificate {
+func sanCert(t testing.TB, names []asn1.RawValue) *x509.Certificate {
 	t.Helper()
 
 	encoded, err := asn1.Marshal(asn1.RawValue{

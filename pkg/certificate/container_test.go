@@ -17,7 +17,7 @@ import (
 )
 
 // containerCert signs a throwaway certificate for packing into a container.
-func containerCert(t *testing.T, cn string) *x509.Certificate {
+func containerCert(t testing.TB, cn string) *x509.Certificate {
 	t.Helper()
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

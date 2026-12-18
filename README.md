@@ -7,8 +7,6 @@
 
 A TUI for X.509 certificate chains. It checks whether a chain verifies, and separately whether it was *served* correctly: missing intermediates, redundant roots, wrong order. That second check explains "works in the browser, breaks in `curl`".
 
-Built on the [Charm](https://charm.sh) v2 stack: [Bubble Tea](https://charm.land/bubbletea/v2), [Lip Gloss](https://charm.land/lipgloss/v2), [Bubbles](https://charm.land/bubbles/v2), [huh](https://charm.land/huh/v2).
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="demo/demo-dark.gif">
   <img alt="y509 opens a five-certificate bundle: the list shows one leaf expired and one with 4 days left, validating the leaf says the chain links up to a root that is not in the system trust store, and the Findings tab reports a redundant root and leaf-not-first order" src="demo/demo-light.gif" width="800">
@@ -59,37 +57,19 @@ cat chain.pem | y509                      # stdin
 kubectl get secret tls -o json | y509     # a Kubernetes TLS secret
 ```
 
-PKCS#7, PKCS#12 and Kubernetes TLS secrets are detected by content. [docs/guide/usage.md](docs/guide/usage.md) has every input, STARTTLS, `diff` and `inventory`.
+PKCS#7, PKCS#12 and Kubernetes TLS secrets are detected by content. An existing file path is read as a file; anything else is an address. [docs/guide/usage.md](docs/guide/usage.md) has every input and STARTTLS protocol.
 
-### Live servers
-
-An existing file path is read as a file; anything else is an address. The TUI handshake verifies nothing, so a broken chain can still be inspected, in the order the server sent it. See [live servers](docs/guide/usage.md#live-servers).
-
-### Comparing two chains
-
-`y509 diff` matches certificates by SHA-256 of their DER and exits 1 when the chains differ. See [comparing two chains](docs/guide/usage.md#comparing-two-chains).
-
-### Validating from a script
-
-`y509 validate` exits 0 for a chain that verifies against the trust store (or `--roots`) and 1 for one that is self-anchored or broken. `--policy fips|pqc` and `--check-crl` add checks. See [docs/guide/validate.md](docs/guide/validate.md).
-
-### How the chain was served
-
-A chain can verify and still break `curl`, Go and Java: a missing intermediate, a redundant root, wrong order. y509 reports that from what was actually sent. See [how the chain was served](docs/guide/validate.md#how-the-chain-was-served).
-
-### Will it validate on that client?
-
-`y509 paths` builds every path from the leaf to the roots of dated trust store snapshots bundled in the binary (curl, certifi, Debian, OpenJDK, Chrome Root Store) and says per store whether the chain validates as sent. See [checking other clients' trust stores](docs/guide/paths.md).
-
-### Machine-readable output
-
-`validate --json` prints the full result to stdout and nothing else; errors go to stderr. `presentation`, `conformance`, `revocation` and `policy` each carry their own `ok`. See [docs/guide/json.md](docs/guide/json.md).
-
-### Taking an inventory
-
-`y509 inventory` lists key, signature and expiry per certificate, as a table, CSV or JSON, without verifying anything. See [taking an inventory](docs/guide/usage.md#taking-an-inventory).
-
-### GitHub Actions
+| Task | Command | Docs |
+| --- | --- | --- |
+| Inspect a server's chain in the order it was sent, even a broken one (the TUI handshake verifies nothing) | `y509 example.com:443` | [Live servers](docs/guide/usage.md#live-servers) |
+| Compare two chains by SHA-256 of their DER; exits 1 when they differ | `y509 diff before.pem after.pem` | [Comparing two chains](docs/guide/usage.md#comparing-two-chains) |
+| Validate from a script; exits 0 for a trusted chain, 1 for a self-anchored or broken one | `y509 validate chain.pem` | [Validating from a script](docs/guide/validate.md) |
+| Find a missing intermediate, a redundant root or wrong order, from what was actually sent | `y509 validate example.com:443` | [How the chain was served](docs/guide/validate.md#how-the-chain-was-served) |
+| Add FIPS or post-quantum policy checks (`--policy fips` or `pqc`), or CRL checks (`--check-crl`) | `y509 validate example.com:443 --policy fips` | [Validating from a script](docs/guide/validate.md) |
+| Check whether the chain validates against the dated trust store snapshots bundled in the binary (curl, certifi, Debian, OpenJDK, Chrome Root Store) | `y509 paths example.com:443` | [Other clients' trust stores](docs/guide/paths.md) |
+| Get the full result as JSON on stdout, errors on stderr | `y509 validate example.com:443 --json` | [Machine-readable output](docs/guide/json.md) |
+| List key, signature and expiry per certificate, without verifying | `y509 inventory chain.pem --csv` | [Taking an inventory](docs/guide/usage.md#taking-an-inventory) |
+| Check a server from GitHub Actions, including a scheduled monitor | `uses: dyokto/y509@v1` | [GitHub Actions](docs/guide/github-action.md) |
 
 ```yaml
 - uses: dyokto/y509@v1
@@ -98,7 +78,13 @@ A chain can verify and still break `curl`, Go and Java: a missing intermediate, 
     fail-on: untrusted,mis-served,expiring
 ```
 
-Inputs, outputs and a scheduled monitor: [docs/guide/github-action.md](docs/guide/github-action.md).
+## What it does not do
+
+- Test ciphers or protocol versions. It is not a TLS scanner; use [testssl.sh](https://github.com/testssl/testssl.sh) or [sslyze](https://github.com/nabla-c0d3/sslyze) for that.
+- Fetch a missing intermediate from the AIA URL. Filling the gap would hide the misconfiguration y509 is there to find.
+- Issue or change anything: no CA, no key generation, no CSRs, and nothing on a remote is modified.
+
+`openssl s_client -showcerts` prints the same chain, and exits 0 when verification fails. y509 sets its exit code from the result and says what is wrong with how the chain was served. The full list of non-goals is in [ROADMAP.md](ROADMAP.md#non-goals).
 
 ## Keybindings
 
@@ -108,7 +94,27 @@ Inputs, outputs and a scheduled monitor: [docs/guide/github-action.md](docs/guid
 
 `~/.y509.yaml` sets the expiry warning window and the colours (Catppuccin Mocha by default). See [docs/guide/tui.md](docs/guide/tui.md#configuration).
 
-## Development
+## Verifying releases
+
+Releases include a Sigstore-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance. For v1.19.0:
+
+```bash
+gh release download v1.19.0 -R dyokto/y509 -p 'y509-1.19.0-checksums.txt*' -p 'y509-1.19.0-linux-amd64.tar.gz'
+
+cosign verify-blob \
+  --bundle y509-1.19.0-checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/dyokto/y509/.github/workflows/release.yml@refs/tags/v1.19.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  y509-1.19.0-checksums.txt
+sha256sum --ignore-missing -c y509-1.19.0-checksums.txt
+gh attestation verify y509-1.19.0-linux-amd64.tar.gz -R dyokto/y509
+```
+
+Releases from before the move to `dyokto`, and v1.0.2 and earlier, verify differently: see [docs/guide/verify-releases.md](docs/guide/verify-releases.md).
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before sending a patch, and [ROADMAP.md](ROADMAP.md) for plans and non-goals.
 
 ```bash
 make build       # Build with version info
@@ -117,12 +123,12 @@ make lint        # Run golangci-lint
 make vulncheck   # Run govulncheck
 ```
 
-See [ROADMAP.md](ROADMAP.md) for plans and non-goals, and [CONTRIBUTING.md](CONTRIBUTING.md) before sending a patch.
+## Security
 
-## Verifying releases
-
-Releases include a Sigstore-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance. The `cosign` and `gh attestation` commands, for releases before and after the move to `dyokto`, are in [docs/guide/verify-releases.md](docs/guide/verify-releases.md).
+Report a vulnerability through a [draft advisory](https://github.com/dyokto/y509/security/advisories/new), not a public issue. [SECURITY.md](SECURITY.md) has what to include and what to expect.
 
 ## License
 
 Apache License 2.0
+
+Built on the [Charm](https://charm.sh) v2 stack: [Bubble Tea](https://charm.land/bubbletea/v2), [Lip Gloss](https://charm.land/lipgloss/v2), [Bubbles](https://charm.land/bubbles/v2), [huh](https://charm.land/huh/v2).

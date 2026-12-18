@@ -28,6 +28,12 @@ brew install kanywst/tap/y509
 # FreeBSD
 pkg install y509
 
+# Nix
+nix profile install nixpkgs#y509
+
+# Arch Linux (AUR)
+yay -S y509-bin
+
 # Go 1.27+
 go install github.com/dyokto/y509/cmd/y509@latest
 ```
@@ -36,6 +42,9 @@ go install github.com/dyokto/y509/cmd/y509@latest
 # Windows
 scoop bucket add kanywst https://github.com/kanywst/scoop-bucket
 scoop install kanywst/y509
+
+# or
+winget install kanywst.y509
 ```
 
 [docs/guide/install.md](docs/guide/install.md) covers the module path change from `kanywst/y509`, release binaries and packages, Windows and FreeBSD.

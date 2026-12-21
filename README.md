@@ -7,6 +7,9 @@
 
 A certificate chain can verify even when the server sends the certificates in the wrong order. y509 is a TUI and CLI for X.509 chains. It checks trust and presentation separately. If a site works in your browser but fails in `curl`, look for a missing intermediate in the chain the server sent.
 
+> [!IMPORTANT]
+> y509 is past 1.0 and in maintenance: releases carry fixes and updates for spec changes.
+
 ## Install
 
 ```bash
@@ -16,6 +19,12 @@ brew install kanywst/tap/y509
 # FreeBSD
 pkg install y509
 
+# Nix
+nix profile install nixpkgs#y509
+
+# Arch Linux (AUR)
+yay -S y509-bin
+
 # Go 1.27+
 go install github.com/dyokto/y509/cmd/y509@latest
 ```
@@ -24,6 +33,9 @@ go install github.com/dyokto/y509/cmd/y509@latest
 # Windows
 scoop bucket add kanywst https://github.com/kanywst/scoop-bucket
 scoop install kanywst/y509
+
+# or
+winget install kanywst.y509
 ```
 
 [docs/guide/install.md](docs/guide/install.md) covers the module path change from `kanywst/y509`, release binaries and packages, Windows and FreeBSD.

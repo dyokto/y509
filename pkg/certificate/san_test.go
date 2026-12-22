@@ -53,7 +53,7 @@ func sanCert(t *testing.T, names []asn1.RawValue) *x509.Certificate {
 	return cert
 }
 
-func concatRaw(t *testing.T, values []asn1.RawValue) []byte {
+func concatRaw(t testing.TB, values []asn1.RawValue) []byte {
 	t.Helper()
 	var out []byte
 	for _, v := range values {
@@ -68,7 +68,7 @@ func concatRaw(t *testing.T, values []asn1.RawValue) []byte {
 
 // otherNameValue builds an otherName: the type OID, then the value inside an
 // explicit [0].
-func otherNameValue(t *testing.T, oid asn1.ObjectIdentifier, value asn1.RawValue) asn1.RawValue {
+func otherNameValue(t testing.TB, oid asn1.ObjectIdentifier, value asn1.RawValue) asn1.RawValue {
 	t.Helper()
 
 	oidDER, err := asn1.Marshal(oid)
@@ -375,6 +375,86 @@ func TestOtherSANsStripsBidiAndZeroWidth(t *testing.T) {
 			}
 			if !strings.HasPrefix(got[0].Value, "ali") {
 				t.Errorf("Value = %q, want the ordinary characters kept", got[0].Value)
+			}
+		})
+	}
+}
+
+// TestMisencodedSANsFlagsTheIstioShapes is GHSA-jjv7-h974-mjch: a real URI SAN,
+// then the istiod SPIFFE ID again as 0x46 (application class) and 0xa6
+// (constructed), and once more in a dNSName. Go parses the certificate and
+// exposes only the first, which is why the other three have to be read from
+// the DER.
+func TestMisencodedSANsFlagsTheIstioShapes(t *testing.T) {
+	const istiod = "spiffe://cluster.local/ns/istio-system/sa/istiod"
+	cert := sanCert(t, []asn1.RawValue{
+		{Class: asn1.ClassContextSpecific, Tag: 6, Bytes: []byte("spiffe://cluster.local/ns/default/sa/web")},
+		{Class: asn1.ClassApplication, Tag: 6, Bytes: []byte(istiod)},
+		{Class: asn1.ClassContextSpecific, Tag: 6, IsCompound: true, Bytes: []byte(istiod)},
+		{Class: asn1.ClassContextSpecific, Tag: 2, Bytes: []byte(istiod)},
+	})
+
+	// The premise: Go shows the one well-formed URI and the dNSName, and
+	// nothing of the two mis-encoded entries.
+	if len(cert.URIs) != 1 || cert.URIs[0].String() == istiod {
+		t.Fatalf("fixture: Go exposed URIs %v", cert.URIs)
+	}
+
+	got := ConformanceFindings([]*x509.Certificate{cert})
+	if p := conformanceProblems(got); p != "mis-encoded SAN,mis-encoded SAN,mis-encoded SAN" {
+		t.Fatalf("problems = %q, want three mis-encoded SANs: %+v", p, got)
+	}
+	for i, want := range []string{"SAN entry 0x46", "SAN entry 0xa6", "dNSName"} {
+		if !strings.Contains(got[i].Detail, want) || !strings.Contains(got[i].Detail, istiod) {
+			t.Errorf("finding %d = %q, want %q and the SPIFFE ID", i, got[i].Detail, want)
+		}
+	}
+	if !strings.Contains(got[0].Detail, "not context-specific") {
+		t.Errorf("0x46 detail = %q", got[0].Detail)
+	}
+	if !strings.Contains(got[1].Detail, "constructed, but uniformResourceIdentifier is primitive") {
+		t.Errorf("0xa6 detail = %q", got[1].Detail)
+	}
+}
+
+func TestMisencodedSANs(t *testing.T) {
+	dn, err := asn1.Marshal(pkix.Name{CommonName: "directory.example.com"}.ToRDNSequence())
+	if err != nil {
+		t.Fatal(err)
+	}
+	upn := otherNameValue(t, asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 311, 20, 2, 3},
+		asn1.RawValue{Class: asn1.ClassUniversal, Tag: asn1.TagUTF8String, Bytes: []byte("alice@example.com")})
+
+	tests := []struct {
+		name  string
+		entry asn1.RawValue
+		want  string // substring of the one finding, or "" for none
+	}{
+		{"dNSName", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 2, Bytes: []byte("example.com")}, ""},
+		{"rfc822Name", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 1, Bytes: []byte("ops@example.com")}, ""},
+		{"iPAddress", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 7, Bytes: []byte{192, 0, 2, 1}}, ""},
+		{"directoryName", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 4, IsCompound: true, Bytes: dn}, ""},
+		{"otherName", upn, ""},
+		{"spiffe in rfc822Name", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 1, Bytes: []byte("SPIFFE://example.org/w")}, `rfc822Name "SPIFFE://example.org/w" is a SPIFFE ID`},
+		{"universal class", asn1.RawValue{Class: asn1.ClassUniversal, Tag: asn1.TagIA5String, Bytes: []byte("example.com")}, `SAN entry 0x16 holding "example.com" is no GeneralName form`},
+		{"universal class, low tag", asn1.RawValue{Class: asn1.ClassUniversal, Tag: asn1.TagInteger, Bytes: []byte("example.com")}, `SAN entry 0x02 holding "example.com" is not context-specific`},
+		{"tag out of range", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 9, Bytes: []byte("example.com")}, `SAN entry 0x89 holding "example.com" is no GeneralName form`},
+		{"primitive directoryName", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 4, Bytes: []byte("cn")}, "is primitive, but directoryName is constructed"},
+		{"binary value", asn1.RawValue{Class: asn1.ClassPrivate, Tag: 7, Bytes: []byte{0, 1, 2}}, `SAN entry 0xc7 holding "(3 bytes, not decoded)"`},
+		{"wrapped string", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 6, IsCompound: true, Bytes: []byte{0x16, 0x03, 'a', '/', 'b'}}, `SAN entry 0xa6 holding "a/b"`},
+		{"escape in value", asn1.RawValue{Class: asn1.ClassApplication, Tag: 2, Bytes: []byte("evil\x1b[31m.example")}, `SAN entry 0x42 holding "evil[31m.example"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := misencodedSANs(sanCert(t, []asn1.RawValue{tt.entry}))
+			if tt.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("findings = %q, want none", got)
+				}
+				return
+			}
+			if len(got) != 1 || !strings.Contains(got[0], tt.want) {
+				t.Fatalf("findings = %q, want one containing %q", got, tt.want)
 			}
 		})
 	}

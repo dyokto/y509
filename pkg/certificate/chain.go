@@ -132,7 +132,8 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 			report.Findings = append(report.Findings, ChainFinding{
 				Problem: ProblemDuplicate,
 				Subject: displayName(cert),
-				Detail:  "sent more than once",
+				Detail: "sent more than once; clients skip the copy, so it only adds bytes " +
+					"to every handshake; remove the repeat from the chain the server sends",
 			})
 			continue
 		}
@@ -175,7 +176,11 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 				nameOrUnknown(terminus.Issuer.CommonName)),
 		}
 		if len(finding.FetchURLs) == 0 {
-			finding.Detail += ", and it carries no AIA URL to fetch it from"
+			finding.Detail += ", and it carries no AIA URL to fetch it from; " +
+				"get the intermediate from the CA and send it right after this certificate"
+		} else {
+			finding.Detail += "; fetch the intermediate from the AIA URL and send it " +
+				"right after this certificate"
 		}
 		report.Findings = append(report.Findings, finding)
 	}
@@ -185,7 +190,8 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 		report.Findings = append(report.Findings, ChainFinding{
 			Problem: ProblemUnrelated,
 			Subject: displayName(cert),
-			Detail:  "belongs to no chain in this bundle",
+			Detail: "belongs to no chain in this bundle; clients skip it, so it only adds " +
+				"bytes to every handshake; remove it from the chain the server sends",
 		})
 	}
 
@@ -197,7 +203,8 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 			Problem: ProblemOutOfOrder,
 			Subject: displayName(certs[0]),
 			Detail: "the certificates were not sent leaf-first; RFC 8446 asks for " +
-				"leaf-first order and some embedded TLS stacks require it",
+				"leaf-first order and some embedded TLS stacks require it; send the leaf " +
+				"first, then each certificate's issuer in turn",
 		})
 	}
 

@@ -94,7 +94,7 @@ x509: certificate signed by unknown authority
 
 Chain as presented:
   • missing issuer: www.example.test
-    the chain stops at a certificate that is not a CA; its issuer "y509 Quick Start Intermediate" was never sent, so a client that does not chase AIA (curl, Go, Java) cannot build a chain
+    the chain stops at a certificate that is not a CA; its issuer "y509 Quick Start Intermediate" was never sent, so a client that does not chase AIA (curl, Go, Java) cannot build a chain; fetch the intermediate from the AIA URL and send it right after this certificate
     fetch from: http://ca.example.test/intermediate.cer
 certificate chain is broken
 ```
@@ -112,7 +112,7 @@ Trust anchor: y509 Quick Start Root
 
 Chain as presented:
   • out of order: y509 Quick Start Intermediate
-    the certificates were not sent leaf-first; RFC 8446 asks for leaf-first order and some embedded TLS stacks require it
+    the certificates were not sent leaf-first; RFC 8446 asks for leaf-first order and some embedded TLS stacks require it; send the leaf first, then each certificate's issuer in turn
 ```
 
 The exit status cannot carry that finding. To fail a script or a CI job on it, read `presentation.ok` from the JSON output:

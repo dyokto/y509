@@ -33,6 +33,7 @@ const (
 	ProblemNoSAN         = "no SAN"
 	ProblemPrecert       = "precertificate"
 	ProblemUnhandledExt  = "unhandled critical extension"
+	ProblemMisencodedSAN = "mis-encoded SAN"
 )
 
 // minRSABits is the smallest RSA modulus browsers and the CA/Browser Forum
@@ -93,6 +94,17 @@ func ConformanceFindings(certs []*x509.Certificate) []ConformanceFinding {
 						ext.Label()),
 				})
 			}
+		}
+
+		// The one rule here no client enforces: Go skips these entries. It is
+		// reported because the parsers that do not skip them are the ones
+		// deciding identity, and a standard parser hides them from the reader.
+		for _, detail := range misencodedSANs(cert) {
+			out = append(out, ConformanceFinding{
+				Problem: ProblemMisencodedSAN,
+				Subject: name,
+				Detail:  detail,
+			})
 		}
 
 		if lacksSAN(cert) {

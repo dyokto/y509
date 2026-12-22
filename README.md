@@ -5,14 +5,10 @@
 [![Test](https://github.com/dyokto/y509/actions/workflows/test.yml/badge.svg)](https://github.com/dyokto/y509/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
-A TUI for X.509 certificate chains. It checks whether a chain verifies, and separately whether it was *served* correctly: missing intermediates, redundant roots, wrong order. That second check explains "works in the browser, breaks in `curl`".
+A certificate chain can verify even when the server sends the certificates in the wrong order. y509 is a TUI and CLI for X.509 chains. It checks trust and presentation separately. If a site works in your browser but fails in `curl`, look for a missing intermediate in the chain the server sent.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="demo/demo-dark.gif">
-  <img alt="y509 opens a five-certificate bundle: the list shows one leaf expired and one with 4 days left, validating the leaf says the chain links up to a root that is not in the system trust store, and the Findings tab reports a redundant root and leaf-not-first order" src="demo/demo-light.gif" width="800">
-</picture>
-
-Docs: <https://dyokto.github.io/y509/docs/>. The [quick start](docs/quickstart.md) runs `y509 validate` on a chain with a missing intermediate, one sent in the wrong order, and a correct one, offline.
+> [!IMPORTANT]
+> y509 is past 1.0 and in maintenance: releases carry fixes and updates for spec changes.
 
 ## Install
 
@@ -23,6 +19,12 @@ brew install kanywst/tap/y509
 # FreeBSD
 pkg install y509
 
+# Nix
+nix profile install nixpkgs#y509
+
+# Arch Linux (AUR)
+yay -S y509-bin
+
 # Go 1.27+
 go install github.com/dyokto/y509/cmd/y509@latest
 ```
@@ -31,11 +33,39 @@ go install github.com/dyokto/y509/cmd/y509@latest
 # Windows
 scoop bucket add kanywst https://github.com/kanywst/scoop-bucket
 scoop install kanywst/y509
+
+# or
+winget install kanywst.y509
 ```
 
 [docs/guide/install.md](docs/guide/install.md) covers the module path change from `kanywst/y509`, release binaries and packages, Windows and FreeBSD.
 
+## Try it offline
+
+From a [y509 checkout](docs/quickstart.md) with Go, Make, y509 and jq installed, compare two copies of the same chain.
+
+```sh
+make quickstart-certs
+dir=testdata/quickstart
+y509 validate "$dir/wrong-order.pem" --roots "$dir/root.pem" --json | jq '.presentation.ok'
+y509 validate "$dir/chain.pem" --roots "$dir/root.pem" --json | jq '.presentation.ok'
+```
+
+| Chain | First certificate | `y509 validate` exit | `presentation.ok` |
+| --- | --- | --- | --- |
+| `wrong-order.pem` | Intermediate | `0` | `false` |
+| `chain.pem` | Leaf | `0` | `true` |
+
+Serve the leaf first, followed by its intermediates. In Bash CI steps, enable `set -o pipefail` and use [`jq -e`](docs/quickstart.md#a-chain-in-the-wrong-order) to catch presentation failures as well as trust failures.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="demo/demo-dark.gif">
+  <img alt="y509 opens a five-certificate bundle: the list shows one leaf expired and one with 4 days left, validating the leaf says the chain links up to a root that is not in the system trust store, and the Findings tab reports a redundant root and leaf-not-first order" src="demo/demo-light.gif" width="800">
+</picture>
+
 ## Usage
+
+[Documentation](https://dyokto.github.io/y509/docs/) · [Quick start](docs/quickstart.md)
 
 ```bash
 y509 cert-chain.pem                       # a file (PEM, DER or PKCS#7)
@@ -82,27 +112,11 @@ PKCS#7, PKCS#12 and Kubernetes TLS secrets are detected by content. An existing 
 
 `~/.y509.yaml` sets the expiry warning window and the colours (Catppuccin Mocha by default). See [docs/guide/tui.md](docs/guide/tui.md#configuration).
 
-## Verifying releases
-
-Releases include a Sigstore-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance. For v1.19.0:
-
-```bash
-gh release download v1.19.0 -R dyokto/y509 -p 'y509-1.19.0-checksums.txt*' -p 'y509-1.19.0-linux-amd64.tar.gz'
-
-cosign verify-blob \
-  --bundle y509-1.19.0-checksums.txt.sigstore.json \
-  --certificate-identity https://github.com/dyokto/y509/.github/workflows/release.yml@refs/tags/v1.19.0 \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  y509-1.19.0-checksums.txt
-sha256sum --ignore-missing -c y509-1.19.0-checksums.txt
-gh attestation verify y509-1.19.0-linux-amd64.tar.gz -R dyokto/y509
-```
-
-Releases from before the move to `dyokto`, and v1.0.2 and earlier, verify differently: see [docs/guide/verify-releases.md](docs/guide/verify-releases.md).
-
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before sending a patch, and [ROADMAP.md](ROADMAP.md) for plans and non-goals.
+
+Built on the [Charm](https://charm.sh) v2 stack: [Bubble Tea](https://charm.land/bubbletea/v2), [Lip Gloss](https://charm.land/lipgloss/v2), [Bubbles](https://charm.land/bubbles/v2), [huh](https://charm.land/huh/v2).
 
 ```bash
 make build       # Build with version info
@@ -115,8 +129,12 @@ make vulncheck   # Run govulncheck
 
 Report a vulnerability through a [draft advisory](https://github.com/dyokto/y509/security/advisories/new), not a public issue. [SECURITY.md](SECURITY.md) has what to include and what to expect.
 
+## Verifying releases
+
+Check the [release notes](https://github.com/dyokto/y509/releases) before upgrading a pinned CI version. Only the [latest release](SECURITY.md#supported-versions) receives fixes.
+
+Releases include a Sigstore-signed `checksums.txt`, an SPDX SBOM per archive and SLSA build provenance. The `cosign` and `gh attestation` commands, for releases before and after the move to `dyokto`, are in [docs/guide/verify-releases.md](docs/guide/verify-releases.md).
+
 ## License
 
 Apache License 2.0
-
-Built on the [Charm](https://charm.sh) v2 stack: [Bubble Tea](https://charm.land/bubbletea/v2), [Lip Gloss](https://charm.land/lipgloss/v2), [Bubbles](https://charm.land/bubbles/v2), [huh](https://charm.land/huh/v2).

@@ -1,7 +1,8 @@
 /*
- * y509 docs: the landing page's type and colours (docs/index.html). Dark is
- * Catppuccin Mocha and light is Catppuccin Latte, the theme the TUI ships.
- * The fonts are the landing page's own files in docs/fonts/ (SIL OFL 1.1).
+ * y509 docs: the look of the landing page (docs/index.html) on the docs site.
+ * Blue header and hero, white or night page, round shapes, Gabarito headings.
+ * The fonts and faces are the landing page's own, in docs/fonts/ (SIL OFL 1.1)
+ * and docs/faces/.
  */
 
 @font-face { font-family: 'Gabarito'; src: url('../../../docs/fonts/gabarito-latin-wght-normal.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
@@ -10,41 +11,44 @@
 
 :root {
   --sl-font: 'Public Sans', 'Segoe UI', system-ui, sans-serif;
+  --y-head: 'Gabarito', var(--sl-font);
+  --y-blue: #1e66f5;
+  --y-night: #1e1e2e;
 
   --sl-color-accent-low: #1e2a44;
   --sl-color-accent: #89b4fa;
   --sl-color-accent-high: #cdd6f4;
-  --sl-color-white: #cdd6f4;
-  --sl-color-gray-1: #bac2de;
-  --sl-color-gray-2: #a6adc8;
-  --sl-color-gray-3: #9399b2;
+  --sl-color-white: #e6e9f5;
+  --sl-color-gray-1: #cdd6f4;
+  --sl-color-gray-2: #cdd6f4;
+  --sl-color-gray-3: #a6adc8;
   --sl-color-gray-4: #7f849c;
-  --sl-color-gray-5: #2b2c3e;
-  --sl-color-gray-6: #12121d;
-  --sl-color-black: #0d0d15;
+  --sl-color-gray-5: #45475a;
+  --sl-color-gray-6: #1e1e2e;
+  --sl-color-black: #11111b;
 
   --dy-accent: #89b4fa;
   --dy-accent-ink: #89b4fa;
   --dy-on-accent: #11111b;
   --dy-allow: #a6e3a1;
   --dy-deny: #f38ba8;
-  --dy-rule: #1e1f2e;
-  --dy-panel: #181825;
+  --dy-rule: #313244;
+  --dy-panel: #1e1e2e;
 }
 
 :root[data-theme='light'] {
   --sl-color-accent-low: #dce6fd;
   --sl-color-accent: #1e66f5;
   --sl-color-accent-high: #1a4fbf;
-  --sl-color-white: #4c4f69;
-  --sl-color-gray-1: #4c4f69;
-  --sl-color-gray-2: #5c5f77;
-  --sl-color-gray-3: #64677e;
-  --sl-color-gray-4: #8c8fa1;
+  --sl-color-white: #1e1e2e;
+  --sl-color-gray-1: #1e1e2e;
+  --sl-color-gray-2: #313244;
+  --sl-color-gray-3: #5c5f77;
+  --sl-color-gray-4: #7c7f93;
   --sl-color-gray-5: #ccd0da;
-  --sl-color-gray-6: #e6e9ef;
+  --sl-color-gray-6: #eff1f5;
   --sl-color-gray-7: #eff1f5;
-  --sl-color-black: #eff1f5;
+  --sl-color-black: #ffffff;
 
   --dy-accent: #1e66f5;
   --dy-accent-ink: #1e66f5;
@@ -52,14 +56,310 @@
   --dy-allow: #40a02b;
   --dy-deny: #d20f39;
   --dy-rule: #dfe3ec;
-  --dy-panel: #ffffff;
+  --dy-panel: #eff1f5;
 }
 
-/* Headings are set as on the landing page. */
 .sl-markdown-content :is(h1, h2, h3),
 h1#_top,
-.home h2 {
-  font-family: 'Gabarito', var(--sl-font);
+.home :is(h2, h3),
+.pagination-links .link-title {
+  font-family: var(--y-head);
   font-weight: 800;
   letter-spacing: -0.02em;
+}
+
+/* The sidebar sits on the page, not on a panel of its own. */
+.sidebar-pane.sidebar-pane {
+  background: var(--sl-color-black);
+}
+
+/* Header: the landing page's blue bar. Set per element, because the search
+   dialog lives in here too and keeps the page's colours. */
+.page > .header {
+  background: var(--y-blue);
+  border-bottom: 0;
+}
+.header .site-title {
+  color: #fff;
+  font-family: var(--sl-font-mono);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.header .site-title img {
+  display: none;
+}
+.header button[data-open-modal] {
+  color: #fff;
+}
+.header button[data-open-modal] > kbd {
+  background: #fff;
+  color: var(--y-night);
+}
+.header .right-group :is(a, a:hover, label, .llms.llms) {
+  color: #fff;
+}
+.header .right-group .llms:hover {
+  text-decoration: underline;
+}
+.header select option {
+  background: var(--sl-color-black);
+  color: var(--sl-color-white);
+}
+.header .social-icons::after {
+  border-color: #ffffff66;
+}
+.page > .header :focus-visible {
+  outline-color: #fff;
+}
+.page > .header dialog :focus-visible {
+  outline-color: var(--sl-color-accent);
+}
+@media (min-width: 50rem) {
+  .header button[data-open-modal],
+  .header button[data-open-modal]:hover {
+    background: none;
+    border: 2px solid #fff;
+    border-radius: 99px;
+    color: #fff;
+  }
+  .header dialog {
+    border-radius: 24px;
+  }
+}
+
+/* The docs home and the 404 page: a blue band as wide as the window. */
+main .hero.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1.5rem 3.5rem;
+  align-items: center;
+  padding: 1.5rem 0 3.5rem;
+  background: var(--y-blue);
+  color: #fff;
+  box-shadow: 0 0 0 100vmax var(--y-blue);
+  clip-path: inset(-6rem -100vmax 0);
+}
+main .hero.hero h1 {
+  color: #fff;
+  font-size: clamp(2.4rem, 1.2rem + 4vw, 4rem);
+  line-height: 1;
+}
+main .hero.hero :is(.sub, .tagline) {
+  color: #fff;
+  font-size: 1.2rem;
+  line-height: 1.5;
+}
+main .hero .name {
+  display: none;
+}
+main .hero .actions :is(.btn, .sl-link-button) {
+  padding: 0.55rem 1.25rem;
+  border: 2px solid #fff;
+  border-radius: 99px;
+  background: none;
+  color: #fff;
+  font-weight: 600;
+}
+main .hero .actions :is(.btn, .sl-link-button):is(.primary, .primary:hover) {
+  background: #fff;
+  border-color: #fff;
+  color: var(--y-night);
+}
+main .hero .actions .btn.secondary:hover {
+  background: #ffffff2e;
+}
+main .hero .actions .gh.gh {
+  color: #fff;
+}
+main .hero a:focus-visible {
+  outline-color: #fff;
+}
+main .hero .art {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+main .hero .art img,
+main .hero > img {
+  width: min(100%, 15rem);
+  height: auto;
+  aspect-ratio: 1;
+  margin-inline: auto;
+  content: url('../../../docs/faces/says-who.svg');
+}
+main .hero .says {
+  position: relative;
+  margin: 0 0 1.1rem;
+  padding: 0.7rem 1.4rem 0.8rem;
+  border-radius: 22px;
+  background: var(--y-night);
+  color: #fff;
+  font: 800 2rem/1.1 var(--y-head);
+  letter-spacing: -0.02em;
+}
+main .hero .says::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -13px;
+  margin-left: -13px;
+  border: solid transparent;
+  border-width: 14px 13px 0;
+  border-top-color: var(--y-night);
+}
+
+/* The list of pages under it. */
+.home.home {
+  margin-top: 0;
+}
+.home.home section {
+  border: 0;
+  padding-block: 3rem 0;
+}
+.home.home h2 {
+  font-size: clamp(2rem, 1.4rem + 1.8vw, 2.9rem);
+  line-height: 1.05;
+}
+.home.home h3 {
+  font-size: 1.5rem;
+}
+.home.home :is(p, li),
+.home.home.home .groups.groups li span {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.home.home .groups li a {
+  font-size: 1.15rem;
+}
+
+/* Reading pages. */
+h1#_top {
+  font-size: clamp(2.3rem, 1.7rem + 2vw, 3.4rem);
+  line-height: 1.02;
+}
+.content-panel + .content-panel {
+  border-top: 0;
+  padding-top: 0;
+}
+.sl-markdown-content h2 {
+  font-size: 2rem;
+}
+.sl-markdown-content :not(pre) > code {
+  border-radius: 7px;
+}
+:root[data-theme='light'] .sl-markdown-content a > code {
+  background: #f5f7fb;
+}
+.sl-markdown-content img {
+  border-radius: 18px;
+}
+.sl-markdown-content .starlight-aside {
+  border: 0;
+  border-radius: 22px;
+}
+.expressive-code .frame.frame {
+  box-shadow: none;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.expressive-code .frame.is-terminal .header {
+  display: none;
+}
+.expressive-code .frame.frame pre {
+  background: var(--sl-color-gray-6);
+  border: 0;
+  border-radius: 0;
+}
+.expressive-code .frame.frame pre > code {
+  padding-block: 1.15rem;
+}
+
+.sidebar-pane :is(a, summary) {
+  border-radius: 99px;
+  padding-inline: 0.85rem;
+}
+.sidebar-pane ul ul li {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.sidebar-pane.sidebar-pane,
+.right-sidebar.right-sidebar {
+  border: 0;
+}
+.sidebar-pane a:not([aria-current='page']):hover {
+  background: var(--sl-color-gray-6);
+}
+.sidebar-pane a[aria-current='page'] {
+  background: var(--y-blue);
+  color: #fff;
+}
+
+.pagination-links a {
+  border: 0;
+  border-radius: 24px;
+  box-shadow: none;
+  background: var(--sl-color-gray-6);
+  padding: 1.1rem 1.4rem;
+}
+.pagination-links a:hover {
+  background: var(--sl-color-gray-5);
+}
+
+.dy-tablist.dy-tablist {
+  gap: 0.4rem;
+  border: 0;
+}
+.sl-markdown-content .dy-tablist button,
+.sl-markdown-content .dy-tablist button[aria-selected='true'] {
+  margin: 0;
+  padding: 0.35rem 0.95rem;
+  border: 2px solid var(--sl-color-gray-5);
+  border-radius: 99px;
+  color: var(--sl-color-white);
+}
+.sl-markdown-content .dy-tablist button:hover {
+  border-color: var(--sl-color-white);
+}
+.sl-markdown-content .dy-tablist button[aria-selected='true'] {
+  background: var(--sl-color-white);
+  border-color: var(--sl-color-white);
+  color: var(--sl-color-black);
+}
+
+@media (max-width: 50rem) {
+  main .hero.hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 0;
+  }
+  main .hero .art {
+    order: -1;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: 1.4rem;
+  }
+  main .hero .art img,
+  main .hero > img {
+    width: 6.5rem;
+    margin: 0;
+  }
+  main .hero .says {
+    margin: 0;
+  }
+  main .hero :is(.stack, .copy) {
+    align-items: flex-start;
+    text-align: start;
+  }
+  main .hero .actions {
+    justify-content: flex-start;
+  }
+  main .hero .says::after {
+    left: -12px;
+    top: 50%;
+    bottom: auto;
+    margin: -12px 0 0;
+    border-width: 12px 13px 12px 0;
+    border-color: transparent var(--y-night) transparent transparent;
+  }
 }

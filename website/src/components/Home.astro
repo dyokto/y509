@@ -8,6 +8,8 @@ import { pages, sidebar } from '../../scripts/pages.mjs';
 const entry = await getEntry('docs', 'quickstart');
 if (!entry) throw new Error('docs/quickstart.md was not synced');
 const { Content } = await render(entry);
+// Off for a project whose landing page is elsewhere: the homepage is then the list of docs.
+const showQuickstart = site.homeQuickstart !== false;
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const url = (p: string) => `${base}${p}`;
@@ -31,12 +33,16 @@ if (loose.length) groups.unshift({ label: 'Docs', items: loose });
 ---
 
 <div class="home">
-  <section class="qs" aria-labelledby="quick-start">
-    <h2 id="quick-start">Quick start</h2>
-    <div class="sl-markdown-content">
-      <Content />
-    </div>
-  </section>
+  {
+    showQuickstart && (
+      <section class="qs" aria-labelledby="quick-start">
+        <h2 id="quick-start">Quick start</h2>
+        <div class="sl-markdown-content">
+          <Content />
+        </div>
+      </section>
+    )
+  }
 
   <section class="not-content" aria-labelledby="docs">
     <h2 id="docs">Documentation</h2>

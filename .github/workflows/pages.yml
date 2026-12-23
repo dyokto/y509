@@ -68,6 +68,10 @@ jobs:
           cp -R ../docs/fonts "$RUNNER_TEMP/site/y509/fonts"
           cp -R ../docs/faces "$RUNNER_TEMP/site/y509/faces"
           cp -R dist "$RUNNER_TEMP/site/y509/docs"
+          # Pages serves /y509/404.html for any missing path, so its relative
+          # link back has to become absolute.
+          sed 's|href="\.\./"|href="/y509/docs/quickstart/"|' dist/404/index.html > "$RUNNER_TEMP/site/y509/404.html"
+          grep -q 'href="/y509/docs/quickstart/"' "$RUNNER_TEMP/site/y509/404.html"
       - name: check internal links
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:

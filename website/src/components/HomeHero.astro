@@ -30,7 +30,7 @@ const repo = `${site.owner}/${site.name}`;
       </ul>
     )}
     <div class="actions">
-      <a class="btn primary" href="#quick-start">Quick start</a>
+      <a class="btn primary" href={site.homeQuickstart === false ? url('/quickstart/') : '#quick-start'}>Quick start</a>
       <a class="btn secondary" href={url('/' + (site.primaryDoc?.slug ?? 'quickstart') + '/')}>{site.primaryDoc?.label ?? 'Read the docs'}</a>
       <a class="gh" href={`https://github.com/${repo}`}>
         <Icon name="github" size="1.15em" />
@@ -39,6 +39,7 @@ const repo = `${site.owner}/${site.name}`;
     </div>
   </div>
   <div class="art" aria-hidden="true">
+    {site.says && <p class="says">{site.says}</p>}
     <img class="only-light" src={mark.src} width="240" height="240" alt="" />
     <img class="only-dark" src={markDark.src} width="240" height="240" alt="" />
   </div>

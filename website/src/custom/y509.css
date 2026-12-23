@@ -4,6 +4,7 @@
  * The fonts are the landing page's own files in docs/fonts/ (SIL OFL 1.1).
  */
 
+@font-face { font-family: 'Gabarito'; src: url('../../../docs/fonts/gabarito-latin-wght-normal.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: 'Public Sans'; src: url('../../../docs/fonts/public-sans-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Public Sans'; src: url('../../../docs/fonts/public-sans-latin-wght-italic.woff2') format('woff2'); font-weight: 100 900; font-style: italic; font-display: swap; }
 
@@ -54,10 +55,11 @@
   --dy-panel: #ffffff;
 }
 
-/* Headings weigh what they do on the landing page. */
+/* Headings are set as on the landing page. */
 .sl-markdown-content :is(h1, h2, h3),
 h1#_top,
-.site-title {
+.home h2 {
+  font-family: 'Gabarito', var(--sl-font);
   font-weight: 800;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }

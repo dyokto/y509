@@ -5,32 +5,33 @@
 <meta name="description" content="A terminal app and command for X.509 certificate chains. It shows what a server sent, what it left out, and which clients will reject it.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preload" href="fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/commit-mono-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/gabarito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 
 <style>
 /* Fonts are self-hosted from docs/fonts/ (SIL OFL 1.1). */
+@font-face { font-family: "Gabarito"; src: url("fonts/gabarito-latin-wght-normal.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: "Public Sans"; src: url("fonts/public-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Commit Mono"; src: url("fonts/commit-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Commit Mono"; src: url("fonts/commit-mono-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
-/* Colour carries the state of a certificate and nothing else:
-   blue was sent, solid red was sent but is wrong, a red outline is
-   absent, ink is the client's own store. */
+/* In the chain, white was sent, red was sent but is wrong, a dashed outline
+   is absent, ink is the client's own store. The officer (docs/faces/, traced
+   from dyokto/.github assets/mascot) speaks for the trust stores. */
 :root {
   color-scheme: light dark;
   --page: #ffffff;
   --ink: #1e1e2e;
   --soft: #eff1f5;
   --rule: #ccd0da;
-  --sent: #1e66f5;
-  --on-sent: #ffffff;
-  --gone: #d20f39;
-  --on-gone: #ffffff;
-  --store: #1e1e2e;
-  --on-store: #ffffff;
+  --link: #1e66f5;
+  --no: #d20f39;
+  --blue: #1e66f5;
+  --night: #1e1e2e;
+  --red: #d20f39;
   --radius: 0px;
+  --font-head: "Gabarito", "Public Sans", system-ui, sans-serif;
   --font-mono: "Commit Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --pad: clamp(20px, 3vw, 40px);
+  --pad: max(clamp(20px, 4vw, 56px), calc((100vw - 1240px) / 2));
 
   /* The terminal is a screenshot of a terminal. It does not change
      with the page theme, in either direction. Each token is the theme key
@@ -53,79 +54,108 @@
   --t-crust2: #11111b;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --page: #11111b;
-    --ink: #e6e9f5;
-    --soft: #1e1e2e;
-    --rule: #45475a;
-    --sent: #89b4fa;
-    --on-sent: #11111b;
-    --gone: #f38ba8;
-    --on-gone: #11111b;
-    --store: #e6e9f5;
-    --on-store: #11111b;
-  }
+  :root { --page: #11111b; --ink: #e6e9f5; --soft: #1e1e2e; --rule: #45475a; --link: #89b4fa; --no: #f38ba8; }
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.55 "Public Sans", "Segoe UI", system-ui, sans-serif; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 18px/1.55 "Public Sans", "Segoe UI", system-ui, sans-serif; }
 a { color: inherit; text-underline-offset: 4px; }
-p { margin: 0; max-width: 62ch; }
-h1, h2 { margin: 0; font-weight: 800; letter-spacing: -.025em; text-wrap: balance; }
-h2 { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.08; }
+p { margin: 0; max-width: 58ch; }
+h1, h2, h3 { margin: 0; font-family: var(--font-head); font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+h2 { font-size: clamp(34px, 4.4vw, 58px); line-height: 1.02; }
 code, pre { font-family: var(--font-mono); font-size: 16px; }
-:focus-visible { outline: 3px solid var(--sent); outline-offset: 3px; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 
-.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px; padding: 18px var(--pad); }
-.brand { font: 700 25px/1 var(--font-mono); letter-spacing: -.04em; text-decoration: none; margin-right: auto; }
-.brand b { color: var(--sent); }
+.blue { background: var(--blue); color: #fff; }
+.night { background: #11111b; color: #e6e9f5; }
 
-h1 { font-size: clamp(34px, 5.5vw, 72px); line-height: 1.02; padding: 14px var(--pad) 26px; min-height: calc(2.04em + 40px); }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px; padding: 20px var(--pad); }
+.top a { text-decoration: none; font-weight: 600; }
+.top a:hover { text-decoration: underline; }
+.top .brand { font: 700 27px/1 var(--font-mono); letter-spacing: -.04em; margin-right: auto; }
 
-/* the chain, one block per certificate */
-.chainrow { list-style: none; margin: 0; padding: 0; display: flex; height: 236px; }
-.chainrow li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; padding: 22px 20px 20px 24px; }
-.chainrow li:first-child { padding-left: var(--pad); flex-grow: 1.2; }
-.chainrow strong { font: 700 clamp(20px, 2.35vw, 31px)/1.12 var(--font-mono); letter-spacing: -.045em; overflow-wrap: break-word; }
-.chainrow strong.long { font-size: clamp(18px, 1.75vw, 23px); }
-.chainrow .sent { background: var(--sent); color: var(--on-sent); }
-.chainrow .bad { background: var(--gone); color: var(--on-gone); }
-.chainrow :is(.sent, .bad) + .sent { border-left: 3px solid var(--page); }
-.chainrow .gone { color: var(--gone); outline: 4px dashed var(--gone); outline-offset: -4px; }
-.chainrow .gone + .gone { margin-left: -4px; }
-.chainrow .store { background: var(--store); color: var(--on-store); }
+/* hero: the chain on the left, the officer reading it on the right */
+.hero { display: grid; grid-template: "h o" auto "c o" 1fr "p p" auto / minmax(0, 1.12fr) minmax(0, 1fr); gap: 26px 56px; padding: 18px var(--pad) 40px; }
+h1 { grid-area: h; font-size: clamp(36px, 4.7vw, 62px); line-height: 1; min-height: 3em; }
+.links { grid-area: c; list-style: none; margin: 0; padding: 0; min-height: 292px; }
+.links li { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 61px; padding: 8px 24px; border-radius: 31px; line-height: 1.25; }
+.links li + li { margin-top: 16px; }
+/* the signature between two certificates */
+.links li + li::before { content: ""; position: absolute; left: 44px; top: -19px; width: 10px; height: 22px; background: #fff; }
+.links .gone + li::before, .links li.gone::before { width: 0; background: none; border-left: 6px dotted #fff; left: 46px; top: -14px; height: 12px; }
+.links li.gone::before { left: 43px; top: -17px; }
+.links strong { font: 700 21px/1.15 var(--font-mono); letter-spacing: -.04em; overflow-wrap: anywhere; }
+.links strong.long { font-size: 16px; }
+.links span { flex: none; max-width: 46%; text-align: right; font-size: 16px; }
+.links .sent { background: #fff; color: var(--night); }
+.links .bad { background: var(--red); box-shadow: inset 0 0 0 3px #fff; }
+.links .gone { border: 3px dashed #fff; }
+.links .store { background: var(--night); }
 
-.pick { border: 0; margin: 0; padding: 18px var(--pad) 0; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.officer { grid-area: o; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.officer img { width: min(100%, 390px); height: auto; aspect-ratio: 1; object-fit: contain; }
+.says { position: relative; align-self: stretch; display: flex; flex-direction: column; justify-content: center; background: var(--night); color: #fff; border-radius: 26px; padding: 18px 26px 20px; margin-bottom: 20px; min-height: 112px; }
+.says::after { content: ""; position: absolute; left: 50%; bottom: -15px; border: solid transparent; border-width: 16px 14px 0; border-top-color: var(--night); }
+.says b { display: block; font: 800 clamp(28px, 3vw, 40px)/1.05 var(--font-head); letter-spacing: -.02em; }
+.says span { display: block; margin-top: 6px; line-height: 1.35; }
+
+.pick { grid-area: p; border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pick legend { float: left; padding: 0; margin-right: 8px; }
 .pick label { position: relative; cursor: pointer; }
 .pick input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.pick span { display: block; padding: 7px 14px; border: 2px solid var(--rule); font-weight: 600; }
-.pick label:hover span { border-color: var(--ink); }
-.pick input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--page); }
-.pick input:focus-visible + span { outline: 3px solid var(--sent); outline-offset: 3px; }
+.pick span, .os-pick button { display: block; padding: 8px 17px; border: 2px solid #fff; border-radius: 99px; font: 600 17px/1.4 "Public Sans", system-ui, sans-serif; color: #fff; background: none; }
+.pick label:hover span, .os-pick button:hover { background: #ffffff2e; }
+.pick input:checked + span, .os-pick button[aria-pressed=true] { background: #fff; color: var(--night); }
+.pick input:focus-visible + span { outline: 3px solid #fff; outline-offset: 3px; }
 
-.under { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 28px 64px; padding: 26px var(--pad) 0; }
-.under code { overflow-wrap: anywhere; }
-.under .sum { font-weight: 700; margin-top: 8px; }
-.cmd { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: var(--soft); padding: 11px 14px; }
+.what { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 20px 56px; align-items: center; padding: 34px var(--pad); }
+.what p { font: 700 clamp(22px, 2.1vw, 27px)/1.25 var(--font-head); }
+.cmd { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: var(--night); color: #fff; border-radius: 18px; padding: 9px 9px 9px 20px; }
 .cmd code { overflow-wrap: anywhere; min-width: 0; }
-.cmd button { flex: none; font: 700 16px "Public Sans", sans-serif; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; background: none; border: 0; padding: 4px; cursor: pointer; }
-.under .cmd { margin: 12px 0 8px; }
+.cmd button { flex: none; min-width: 92px; font: 700 16px "Public Sans", sans-serif; color: var(--night); background: #fff; border: 0; border-radius: 12px; padding: 10px 16px; cursor: pointer; }
+.cmd button:hover { background: #cdd6f4; }
+.what .cmd + a { display: inline-block; margin-top: 10px; }
 
-section { padding: clamp(72px, 10vw, 128px) var(--pad) 0; }
-section > p, section > h2 + * { margin-top: 18px; }
-.two { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 32px 64px; align-items: start; }
-.two h2 + p { margin-top: 18px; }
-.two p + p { margin-top: 14px; }
-pre { margin: 0; background: var(--soft); padding: 22px 24px; line-height: 1.6; overflow-x: auto; }
-pre b { font-weight: 700; }
-pre .no { color: var(--gone); font-weight: 700; }
+section { padding: clamp(64px, 8vw, 112px) var(--pad); }
+section > h2 + * { margin-top: 18px; }
 
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; vertical-align: top; padding: 13px 24px 13px 0; border-bottom: 1px solid var(--rule); }
-thead th { font-weight: 700; border-bottom: 2px solid var(--ink); }
-tbody th { font-weight: 700; white-space: nowrap; }
-.scroll { overflow-x: auto; }
+/* one server, two clients */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+section > .pair { margin-top: 40px; }
+.pair > div { display: flex; align-items: center; gap: 24px; padding: 26px 30px; border-radius: 30px; background: var(--soft); }
+.pair > .no { background: var(--red); color: #fff; }
+.pair img { width: clamp(96px, 12vw, 156px); height: auto; flex: none; }
+.pair h3 { font-size: clamp(28px, 3vw, 40px); line-height: 1.05; }
+.pair p { margin-top: 6px; }
+.report { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 24px 56px; align-items: center; margin-top: 52px; }
+.report h3 { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.1; }
+.report p { margin-top: 12px; }
+pre { margin: 0; background: var(--soft); border-radius: 22px; padding: 24px 28px; line-height: 1.6; overflow-x: auto; }
+pre .no { color: var(--no); font-weight: 700; }
+
+.give { list-style: none; margin: 34px 0 0; padding: 0; }
+.give li { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 2px 24px; align-items: baseline; padding: 9px 0; }
+.give span { font: 700 21px/1.3 var(--font-head); }
+.give code { font-size: clamp(16px, 1.75vw, 22px); letter-spacing: -.03em; overflow-wrap: anywhere; }
+.give b { color: var(--link); }
+
+.two { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 28px 56px; align-items: center; }
+.two p { margin-top: 16px; }
+.two pre + p { margin-top: 18px; }
+#ci { padding-top: 0; }
+
+.install { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 40px 56px; align-items: start; }
+.os-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 0; }
+.os-pick button { cursor: pointer; }
+.os { margin-top: 24px; min-height: 172px; }
+.os h3 { font-size: 24px; }
+.os .cmd { margin-top: 10px; }
+.os p { margin-top: 12px; }
+.os-ready .os h3 { display: none; }
+.signed { display: flex; flex-direction: column; align-items: center; }
+.signed .says { min-height: 0; }
+.signed img { width: min(62%, 230px); height: auto; }
 
 /* A terminal has a width. Below the point where the two panes stop making
    sense, the replica keeps its columns and scrolls sideways inside its own
@@ -283,55 +313,70 @@ tbody th { font-weight: 700; white-space: nowrap; }
 .statusbar .hints b { color: var(--t-text); }
 .statusbar .hints .sep { color: var(--t-line); padding: 0 6px; }
 
-
-.term { margin-top: 30px; font-size: 15px; }
+.term { border-radius: 18px; font-size: 15px; }
 .term__screen { height: 400px; }
 .lhead, .chain th { font-size: 13px; letter-spacing: 0; }
 .lhead .e, .row .e { width: 104px; }
 .kv dt { width: 128px; }
+.term-scroll { margin-top: 32px; }
 @media (max-width: 860px) { .term-scroll > .term { width: 900px; } }
-.keys { margin-top: 14px; }
+.keys { margin-top: 18px; }
 
-.get { margin-top: 26px; }
-.get > div { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 4px 24px; align-items: center; padding: 8px 0; }
-.get dt { font-weight: 700; }
-.get dd { margin: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-
-footer { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 110px; padding: 24px var(--pad) 40px; border-top: 2px solid var(--ink); }
+footer { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 28px var(--pad) 36px; }
 footer span { margin-right: auto; }
 
+/* Choosing another server sends its certificates again, in order. */
+@media (prefers-reduced-motion: no-preference) {
+  .links.go li { animation: send .32s cubic-bezier(.2, .8, .3, 1.15) backwards; animation-delay: calc(var(--i) * 90ms); }
+  .officer.go { animation: look .3s ease-out; }
+  @keyframes send { from { transform: translateX(-60px); opacity: 0; } }
+  @keyframes look { from { transform: translateY(8px); } }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
 @media (max-width: 820px) {
-  .top a:not(.brand) { font-size: 16px; }
-  h1 { min-height: calc(3.06em + 40px); }
-  .chainrow { flex-direction: column; height: 312px; }
-  .chainrow li, .chainrow li:first-child { flex: 1; gap: 4px; padding: 11px var(--pad); }
-  .chainrow :is(.sent, .bad) + .sent { border-left: 0; border-top: 3px solid var(--page); }
-  .chainrow .gone + .gone { margin: -4px 0 0; }
-  .under, .two { grid-template-columns: minmax(0, 1fr); }
-  .get > div { grid-template-columns: minmax(0, 1fr); }
-  .pick legend { float: none; width: 100%; padding: 14px 0 10px; }
-  .pick { padding-top: 0; }
+  body { font-size: 17px; }
+  .top { gap: 4px 18px; }
+  .hero { grid-template: "h" auto "o" auto "c" auto "p" auto / minmax(0, 1fr); gap: 20px; padding-top: 6px; padding-bottom: 32px; }
+  .officer { flex-direction: row-reverse; gap: 18px; }
+  .officer .says { flex: 1; margin: 0; padding: 14px 18px 16px; min-height: 158px; }
+  .officer .says::after { left: -13px; bottom: auto; top: 50%; margin-top: -12px; border-width: 12px 14px 12px 0; border-color: transparent var(--night) transparent transparent; }
+  .officer img { width: 116px; }
+  .links { min-height: 256px; }
+  .links li { min-height: 52px; padding: 7px 18px; }
+  .links strong { font-size: 18px; }
+  .links strong.long { font-size: 15px; }
+  .pick legend { float: none; width: 100%; padding: 0 0 10px; }
+  .what, .pair, .report, .two, .install { grid-template-columns: minmax(0, 1fr); }
+  .report { margin-top: 36px; }
+  .give li { grid-template-columns: minmax(0, 1fr); padding: 11px 0; }
+  .os { min-height: 0; }
+  pre { font-size: 15px; padding: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 </style>
 
+<div class="blue">
 <header class="top">
-  <a class="brand" href="/y509/">y<b>509</b></a>
+  <a class="brand" href="/y509/">y509</a>
   <a href="#install">Install</a>
   <a href="/y509/docs/">Docs</a>
   <a href="https://github.com/dyokto/y509">GitHub</a>
 </header>
+</div>
 
 <main>
-  <div aria-live="polite">
-    <h1 id="head">This server sent one certificate.<br>Clients needed three.</h1>
-    <ol class="chainrow" id="chain">
-      <li class="sent"><strong>*.badssl.com</strong><span>Sent</span></li>
-      <li class="gone"><strong>YR2</strong><span>Not sent</span></li>
-      <li class="gone"><strong>Root YR</strong><span>Not sent</span></li>
-      <li class="store"><strong>ISRG Root X1</strong><span>Already in the trust store</span></li>
-    </ol>
+<div class="blue hero">
+  <h1 id="head" aria-live="polite">This server sent one certificate. Two are missing.</h1>
+  <ol class="links" id="chain">
+    <li class="sent"><strong>*.badssl.com</strong><span>Sent</span></li>
+    <li class="gone"><strong>YR2</strong><span>Not sent</span></li>
+    <li class="gone"><strong>Root YR</strong><span>Not sent</span></li>
+    <li class="store"><strong>ISRG Root X1</strong><span>In the trust store</span></li>
+  </ol>
+  <div class="officer" id="officer">
+    <p class="says" aria-live="polite"><b id="line">Says who?</b><span id="because">YR2 signed this, and you did not send YR2.</span></p>
+    <img id="face" src="faces/says-who.svg" width="640" height="640" alt="">
   </div>
-
   <fieldset class="pick" id="pick">
     <legend>Try a server with</legend>
     <label><input type="radio" name="case" value="incomplete" checked autocomplete="off"><span>missing certificates</span></label>
@@ -340,43 +385,41 @@ footer span { margin-right: auto; }
     <label><input type="radio" name="case" value="root" autocomplete="off"><span>an unknown root</span></label>
     <label><input type="radio" name="case" value="good" autocomplete="off"><span>nothing wrong</span></label>
   </fieldset>
+</div>
 
-  <div class="under">
+  <div class="what">
+    <p>y509 is a terminal app and command that shows what a server sent and what is wrong with it.</p>
     <div>
-      <code>$ y509 paths <span id="host">incomplete-chain.badssl.com</span>:443</code>
-      <p class="sum" id="sum">12 of 12 trust stores do not validate the chain as sent.</p>
-      <p id="why">Browsers can download the missing two. curl, Go and Java do not.</p>
-    </div>
-    <div>
-      <p>y509 is a terminal app and command that shows what a server sent and what is wrong with it.</p>
       <div class="cmd"><code>brew install kanywst/tap/y509</code><button type="button">Copy</button></div>
       <a href="#install">Linux, Windows, FreeBSD</a>
     </div>
   </div>
 
-  <section id="verdict" class="two">
-    <div>
-      <h2>Works in the browser, fails in curl</h2>
-      <p>On macOS the same broken server passes, because the system downloads the missing certificate. An exit code alone would tell you nothing is wrong.</p>
-      <p>y509 answers two questions separately: does the chain verify, and did the server send it correctly? It finds missing issuers, redundant roots, wrong order, duplicates and unrelated certificates.</p>
+  <section id="verdict">
+    <h2>Works in the browser, fails in curl</h2>
+    <div class="pair">
+      <div><img src="faces/allowed.svg" width="640" height="640" alt="" loading="lazy"><div><h3>Fine.</h3><p>Browsers can download the missing certificates.</p></div></div>
+      <div class="no"><img src="faces/says-who.svg" width="640" height="640" alt="" loading="lazy"><div><h3>Says who?</h3><p>curl, Go and Java use only what the server sent.</p></div></div>
     </div>
-<pre tabindex="0" aria-label="y509 validate output"><b>$ y509 validate incomplete-chain.badssl.com:443</b>
+    <div class="report">
+      <div>
+        <h3>Valid, and still sent wrong</h3>
+        <p>On macOS this server passes. y509 also checks what was sent, and links the certificate to add.</p>
+      </div>
+<pre tabindex="0" aria-label="Part of the y509 validate output"><b>$ y509 validate incomplete-chain.badssl.com:443</b>
 ✅ Certificate chain is valid.
 Trust anchor: ISRG Root X1
 
 Chain as presented:
   <span class="no">• missing issuer: *.badssl.com</span>
-    the chain stops at a certificate that is not a CA;
-    its issuer "YR2" was never sent, so a client that
-    does not chase AIA (curl, Go, Java) cannot build a
-    chain; fetch the intermediate from the AIA URL and
-    send it right after this certificate
+    […]
     fetch from: http://yr2.i.lencr.org/</pre>
+    </div>
   </section>
 
-  <section id="tui">
+  <section id="tui" class="night">
     <h2>Look around in the terminal</h2>
-    <p>This copy works. Click a certificate or a tab, or focus it and use the arrow keys.</p>
+    <p>This copy works. Click a certificate or a tab, or use the arrow keys.</p>
     <div class="term-scroll">
     <div class="term" id="term" tabindex="0" role="application" aria-label="Interactive copy of the y509 terminal interface">
       <div class="term__screen">
@@ -411,31 +454,24 @@ Chain as presented:
       </div>
     </div>
     </div>
-    <p class="keys">The app also searches, filters, exports and copies certificates. <a href="/y509/docs/tui/">All keys and theme settings</a></p>
+    <p class="keys"><a href="/y509/docs/tui/">All keys and theme settings</a></p>
   </section>
 
-  <section id="where" class="two">
-    <div>
-      <h2>Give it a file, a host or a pipe</h2>
-      <p>Certificates from a live server stay in the order they arrived. The handshake accepts a chain that fails to verify, because that is usually the one you want to see.</p>
-    </div>
-    <div class="scroll">
-    <table>
-      <tbody>
-        <tr><th scope="row">File</th><td><code>y509 cert-chain.pem</code></td></tr>
-        <tr><th scope="row">Server</th><td><code>y509 example.com:443</code></td></tr>
-        <tr><th scope="row">Mail server</th><td><code>y509 smtp.example.com:587 --starttls smtp</code></td></tr>
-        <tr><th scope="row">Internal host</th><td><code>y509 --connect 10.0.0.1:8443 --servername api.internal</code></td></tr>
-        <tr><th scope="row">Pipe</th><td><code>cat chain.pem | y509</code></td></tr>
-      </tbody>
-    </table>
-    </div>
+  <section id="where">
+    <h2>Give it a file, a host or a pipe</h2>
+    <ul class="give">
+      <li><span>File</span><code>y509 <b>cert-chain.pem</b></code></li>
+      <li><span>Server</span><code>y509 <b>example.com:443</b></code></li>
+      <li><span>Mail server</span><code>y509 <b>smtp.example.com:587</b> --starttls smtp</code></li>
+      <li><span>Internal host</span><code>y509 --connect <b>10.0.0.1:8443</b> --servername api.internal</code></li>
+      <li><span>Pipe</span><code><b>cat chain.pem</b> | y509</code></li>
+    </ul>
   </section>
 
   <section id="ci" class="two">
     <div>
       <h2>Catch it in CI</h2>
-      <p>The GitHub Action downloads a release, checks its checksum and fails the job on the findings you name. The rest show up as warnings.</p>
+      <p>The job fails on the findings you name. The rest show up as warnings.</p>
       <p><a href="/y509/docs/github-action/">Action inputs</a></p>
     </div>
     <div>
@@ -443,24 +479,23 @@ Chain as presented:
   with:
     target: example.com:443
     fail-on: untrusted,mis-served,expiring</pre>
-      <p style="margin-top:26px">In any other pipeline, read the JSON. <code>validate</code> exits 0 for a chain that verifies but was sent wrong, so check <code>presentation.ok</code> too.</p>
-<pre style="margin-top:14px" tabindex="0" aria-label="Shell check">y509 validate example.com:443 --json | jq -e '.presentation.ok'</pre>
-      <p style="margin-top:14px"><a href="/y509/docs/json/">JSON fields</a></p>
+      <p>Not on GitHub? <a href="/y509/docs/json/">Read the JSON</a> from any pipeline.</p>
     </div>
   </section>
 
-  <section id="install">
-    <h2>Install</h2>
-    <dl class="get">
-      <div><dt>Homebrew</dt><dd><div class="cmd"><code>brew install kanywst/tap/y509</code><button type="button">Copy</button></div></dd></div>
-      <div><dt>Windows, Scoop</dt><dd><div class="cmd"><code>scoop bucket add kanywst https://github.com/kanywst/scoop-bucket</code><button type="button">Copy</button></div><div class="cmd"><code>scoop install kanywst/y509</code><button type="button">Copy</button></div></dd></div>
-      <div><dt>Windows, winget</dt><dd><div class="cmd"><code>winget install kanywst.y509</code><button type="button">Copy</button></div></dd></div>
-      <div><dt>Arch Linux</dt><dd><div class="cmd"><code>yay -S y509-bin</code><button type="button">Copy</button></div></dd></div>
-      <div><dt>FreeBSD</dt><dd><div class="cmd"><code>pkg install y509</code><button type="button">Copy</button></div></dd></div>
-      <div><dt>Nix</dt><dd><div class="cmd"><code>nix profile install nixpkgs#y509</code><button type="button">Copy</button></div></dd></div>
-      <div><dt>Go 1.27 or newer</dt><dd><div class="cmd"><code>go install github.com/dyokto/y509/cmd/y509@latest</code><button type="button">Copy</button></div></dd></div>
-    </dl>
-    <p>The <a href="https://github.com/dyokto/y509/releases">releases page</a> has binaries, .deb and .rpm packages. They are signed, and you can <a href="/y509/docs/verify-releases/">check the signature</a> before you run one.</p>
+  <section id="install" class="blue install">
+    <div id="systems">
+      <h2>Install</h2>
+      <div class="os" data-os="macOS"><h3>macOS</h3><div class="cmd"><code>brew install kanywst/tap/y509</code><button type="button">Copy</button></div><div class="cmd"><code>nix profile install nixpkgs#y509</code><button type="button">Copy</button></div></div>
+      <div class="os" data-os="Linux"><h3>Linux</h3><div class="cmd"><code>yay -S y509-bin</code><button type="button">Copy</button></div><div class="cmd"><code>nix profile install nixpkgs#y509</code><button type="button">Copy</button></div><p>There are .deb and .rpm packages on the <a href="https://github.com/dyokto/y509/releases">releases page</a>.</p></div>
+      <div class="os" data-os="Windows"><h3>Windows</h3><div class="cmd"><code>winget install kanywst.y509</code><button type="button">Copy</button></div><div class="cmd"><code>scoop bucket add kanywst https://github.com/kanywst/scoop-bucket</code><button type="button">Copy</button></div><div class="cmd"><code>scoop install kanywst/y509</code><button type="button">Copy</button></div></div>
+      <div class="os" data-os="FreeBSD"><h3>FreeBSD</h3><div class="cmd"><code>pkg install y509</code><button type="button">Copy</button></div></div>
+      <div class="os" data-os="Go"><h3>Go</h3><div class="cmd"><code>go install github.com/dyokto/y509/cmd/y509@latest</code><button type="button">Copy</button></div><p>Needs Go 1.27 or newer.</p></div>
+    </div>
+    <div class="signed">
+      <p class="says"><b>Says who?</b><span>Releases are signed. <a href="/y509/docs/verify-releases/">Check the signature</a> before you run one.</span></p>
+      <img src="faces/says-who.svg" width="640" height="640" alt="" loading="lazy">
+    </div>
   </section>
 </main>
 
@@ -474,7 +509,6 @@ Chain as presented:
 <script>
 (() => {
   "use strict";
-
   document.querySelectorAll(".cmd button").forEach(btn => {
     btn.setAttribute("aria-label", "Copy " + btn.previousElementSibling.textContent);
     btn.addEventListener("click", async () => {
@@ -489,52 +523,67 @@ Chain as presented:
     });
   });
 
-  /* What y509 printed for these badssl.com hosts on 23 December 2026. The
-     certificates there are renewed, so names and dates drift: rerun
-     `y509 validate` and `y509 paths` on each host before editing. */
+  /* Show one system's commands at a time. Without JavaScript all of them stay. */
+  const $systems = document.getElementById("systems");
+  const systems = [...$systems.querySelectorAll(".os")];
+  const $osPick = document.createElement("div");
+  $osPick.className = "os-pick";
+  const showOS = os => {
+    systems.forEach(s => { s.hidden = s.dataset.os !== os; });
+    [...$osPick.children].forEach(b => b.setAttribute("aria-pressed", String(b.textContent === os)));
+  };
+  systems.forEach(s => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = s.dataset.os;
+    b.addEventListener("click", () => showOS(s.dataset.os));
+    $osPick.append(b);
+  });
+  systems[0].before($osPick);
+  $systems.classList.add("os-ready");
+  const ua = navigator.userAgent;
+  showOS(/FreeBSD/.test(ua) ? "FreeBSD" : /Windows/.test(ua) ? "Windows" : /Linux|X11/.test(ua) ? "Linux" : "macOS");
+
+  /* What y509 paths printed for these badssl.com hosts on 23 December 2026.
+     The certificates there are renewed, so names and dates drift: rerun
+     `y509 validate` and `y509 paths` on each host before editing. The hosts:
+     incomplete-chain, expired, wrong.host, untrusted-root and sha256. */
   const CASES = {
     incomplete: {
-      host: "incomplete-chain.badssl.com",
-      head: ["This server sent one certificate.", "Clients needed three."],
-      chain: [["sent", "*.badssl.com", "Sent"], ["gone", "YR2", "Not sent"], ["gone", "Root YR", "Not sent"], ["store", "ISRG Root X1", "Already in the trust store"]],
-      sum: "12 of 12 trust stores do not validate the chain as sent.",
-      why: "Browsers can download the missing two. curl, Go and Java do not.",
+      head: "This server sent one certificate. Two are missing.",
+      chain: [["sent", "*.badssl.com", "Sent"], ["gone", "YR2", "Not sent"], ["gone", "Root YR", "Not sent"], ["store", "ISRG Root X1", "In the trust store"]],
+      face: "says-who", line: "Says who?",
+      because: "YR2 signed this, and you did not send YR2.",
     },
     expired: {
-      host: "expired.badssl.com",
-      head: ["This server sent three.", "The first has expired."],
+      head: "This server sent three. The first has expired.",
       chain: [["bad", "*.badssl.com", "Sent, expired"], ["sent", "COMODO RSA Domain Validation Secure Server CA", "Sent"], ["sent", "COMODO RSA Certification Authority", "Sent"]],
-      sum: "12 of 12 trust stores do not validate the chain as sent.",
-      why: "The reason is the same in every store: expired.",
+      face: "expired", line: "This ran out in 2015.",
+      because: "It was good for three days in April.",
     },
     name: {
-      host: "wrong.host.badssl.com",
-      head: ["This server sent a certificate", "for a different name."],
-      chain: [["bad", "*.badssl.com", "Sent, does not cover wrong.host.badssl.com"], ["sent", "YR2", "Sent"], ["sent", "Root YR", "Sent"]],
-      sum: "12 of 12 trust stores do not validate the chain as sent.",
-      why: "The certificate is valid for *.badssl.com and badssl.com only.",
+      head: "This certificate is for a different name.",
+      chain: [["bad", "*.badssl.com", "Sent, wrong name"], ["sent", "YR2", "Sent"], ["sent", "Root YR", "Sent"], ["store", "ISRG Root X1", "In the trust store"]],
+      face: "who-are-you", line: "Who are you?",
+      because: "*.badssl.com does not cover wrong.host.badssl.com.",
     },
     root: {
-      host: "untrusted-root.badssl.com",
-      head: ["This chain links up.", "No trust store has its root."],
-      chain: [["sent", "*.badssl.com", "Sent"], ["sent", "BadSSL Untrusted Root Certificate Authority", "Sent, and it did not need to be"], ["gone", "No trusted root", "Absent from all 12 stores"]],
-      sum: "12 of 12 trust stores do not validate the chain as sent.",
-      why: "For an internal CA, pass your own root with --roots.",
+      head: "No trust store knows this root.",
+      chain: [["sent", "*.badssl.com", "Sent"], ["sent", "BadSSL Untrusted Root Certificate Authority", "Sent"], ["gone", "No trusted root", "In none of 12 stores"]],
+      face: "denied", line: "Never heard of them.",
+      because: "Is it your own CA? Pass it with -\u2060-\u2060roots.",
     },
     good: {
-      host: "sha256.badssl.com",
-      head: ["This server sent the right three.", "Nothing is missing."],
-      chain: [["sent", "*.badssl.com", "Sent"], ["sent", "YR2", "Sent"], ["sent", "Root YR", "Sent"], ["store", "ISRG Root X1", "Already in the trust store"]],
-      sum: "All 12 trust stores validate the chain as sent.",
-      why: "The oldest one checked is curl\u2019s from October 2021.",
+      head: "This server sent the right three. Nothing is missing.",
+      chain: [["sent", "*.badssl.com", "Sent"], ["sent", "YR2", "Sent"], ["sent", "Root YR", "Sent"], ["store", "ISRG Root X1", "In the trust store"]],
+      face: "allowed", line: "Fine.",
+      because: "All 12 trust stores y509 checks accept it.",
     },
   };
 
-  const $head = document.getElementById("head");
-  const $chain = document.getElementById("chain");
-  const $host = document.getElementById("host");
-  const $sum = document.getElementById("sum");
-  const $why = document.getElementById("why");
+  const byId = id => document.getElementById(id);
+  const $chain = byId("chain"), $officer = byId("officer"), $face = byId("face");
+  const replay = n => { n.classList.remove("go"); void n.offsetWidth; n.classList.add("go"); };
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -544,17 +593,22 @@ Chain as presented:
   document.querySelectorAll("input[name=case]").forEach(input => {
     input.addEventListener("change", () => {
       const c = CASES[input.value];
-      $head.replaceChildren(c.head[0], document.createElement("br"), c.head[1]);
-      $chain.replaceChildren(...c.chain.map(([state, name, note]) => {
+      byId("head").textContent = c.head;
+      $chain.replaceChildren(...c.chain.map(([state, name, note], i) => {
         const li = el("li", state, "");
+        li.style.setProperty("--i", i);
         li.append(el("strong", name.length > 20 ? "long" : "", name), el("span", "", note));
         return li;
       }));
-      $host.textContent = c.host;
-      $sum.textContent = c.sum;
-      $why.textContent = c.why;
+      $face.src = `faces/${c.face}.svg`;
+      byId("line").textContent = c.line;
+      byId("because").textContent = c.because;
+      replay($chain);
+      replay($officer);
     });
   });
+  // Have the other faces ready before anyone asks for them.
+  addEventListener("load", () => Object.values(CASES).forEach(c => { new Image().src = `faces/${c.face}.svg`; }));
 
   /* ================= terminal replica ================= *
    * The five certificates are the ones scripts/gen_demo_certs.go writes,

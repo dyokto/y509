@@ -7,9 +7,6 @@
 
 A certificate chain can verify even when the server sends the certificates in the wrong order. y509 is a TUI and CLI for X.509 chains. It checks trust and presentation separately. If a site works in your browser but fails in `curl`, look for a missing intermediate in the chain the server sent.
 
-> [!IMPORTANT]
-> y509 is past 1.0 and in maintenance: releases carry fixes and updates for spec changes.
-
 ## Install
 
 ```bash

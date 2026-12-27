@@ -23,6 +23,7 @@ export default {
     { src: 'docs/quickstart.md', slug: 'quickstart' },
     { src: 'README.md', slug: 'overview', title: 'Overview', description: 'What y509 checks, and what it leaves to other tools.' },
     { src: 'docs/guide/install.md', slug: 'install', description: 'Homebrew, winget, Scoop, the AUR, Nix, FreeBSD, Go and plain binaries.', group: 'Guides' },
+    { src: 'docs/guide/errors.md', slug: 'errors', title: 'TLS certificate errors: curl, OpenSSL, Python, Node.js, Go and Java', description: 'What "unable to get local issuer certificate", "signed by unknown authority" and "PKIX path building failed" mean, and what to fix on the server.', group: 'Guides' },
     { src: 'docs/guide/usage.md', slug: 'usage', description: 'Open a file, a live server, a mail server or a pipe.', group: 'Guides' },
     { src: 'docs/guide/validate.md', slug: 'validate', description: 'Exit codes, revocation, FIPS policy and how the chain was served.', group: 'Guides' },
     { src: 'docs/guide/paths.md', slug: 'paths', description: 'Would curl, Debian, Java or an old Chrome accept this chain?', group: 'Guides' },
@@ -38,6 +39,7 @@ export default {
   ],
   collapsed: ['Project'],
   quickstart: {
+    files: ['docs/quickstart.md', 'docs/guide/errors.md'],
     setup: 'CGO_ENABLED=0 go build -o bin/ ./cmd/y509 && go run scripts/gen_quickstart_certs.go',
     path: ['bin'],
     // A release prints 1.18.0, a source build v1.18.0 or a pseudo-version;

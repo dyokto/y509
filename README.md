@@ -5,7 +5,7 @@
 [![Test](https://github.com/dyokto/y509/actions/workflows/test.yml/badge.svg)](https://github.com/dyokto/y509/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
-A certificate chain can verify even when the server sends the certificates in the wrong order. y509 is a TUI and CLI for X.509 chains. It checks trust and presentation separately. If a site works in your browser but fails in `curl`, look for a missing intermediate in the chain the server sent. [TLS certificate errors by client](docs/guide/errors.md) maps the messages from curl, OpenSSL, Python, Node.js, Go and Java to their causes.
+A certificate chain can verify even when the server sends the certificates in the wrong order. y509 is a TUI and CLI for X.509 chains. It checks trust and presentation separately. If a site works in your browser but fails in `curl`, look for a missing intermediate in the chain the server sent. [TLS certificate errors by client](docs/guide/errors.md) lists the messages.
 
 ## Install
 

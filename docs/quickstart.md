@@ -173,7 +173,7 @@ $ gh attestation verify y509-1.18.0-linux-amd64.tar.gz -R dyokto/y509
 
 ## Next
 
-- [TLS certificate errors by client](guide/errors.md): from the message curl, Python, Node.js, Go or Java printed to its cause
+- [TLS certificate errors by client](guide/errors.md): what curl, Python, Node.js, Go and Java print
 - [Validating from a script](guide/validate.md): exit codes, `--policy fips|pqc`, `--check-crl`, and every finding about how a chain was served
 - [Machine-readable output](guide/json.md): each field of `--json` and the `jq` checks to gate on
 - [GitHub Actions](guide/github-action.md): the same checks in a workflow, with `fail-on`

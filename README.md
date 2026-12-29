@@ -5,7 +5,12 @@
 [![Test](https://github.com/dyokto/y509/actions/workflows/test.yml/badge.svg)](https://github.com/dyokto/y509/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
-A certificate chain can verify even when the server sends the certificates in the wrong order. y509 is a TUI and CLI for X.509 chains. It checks trust and presentation separately. If a site works in your browser but fails in `curl`, look for a missing intermediate in the chain the server sent. [TLS certificate errors by client](docs/guide/errors.md) lists the messages.
+y509 is a TUI and CLI for X.509 certificate chains. It checks two things separately: whether the chain is trusted, and whether the server sent it correctly. If a site works in your browser but fails in `curl`, the server is probably not sending an intermediate certificate. [TLS certificate errors by client](docs/guide/errors.md) lists the messages.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="demo/demo-dark.gif">
+  <img alt="y509 opens a five-certificate bundle: the list shows one leaf expired and one with 4 days left, validating the leaf says the chain links up to a root that is not in the system trust store, and the Findings tab reports a redundant root and leaf-not-first order" src="demo/demo-light.gif" width="800">
+</picture>
 
 ## Install
 
@@ -39,7 +44,7 @@ winget install kanywst.y509
 
 ## Try it offline
 
-From a [y509 checkout](docs/quickstart.md) with Go, Make, y509 and jq installed, compare two copies of the same chain.
+A chain can be trusted even when the server sends its certificates in the wrong order. From a [y509 checkout](docs/quickstart.md) with Go, Make, y509 and jq installed, compare two copies of the same chain:
 
 ```sh
 make quickstart-certs
@@ -54,11 +59,6 @@ y509 validate "$dir/chain.pem" --roots "$dir/root.pem" --json | jq '.presentatio
 | `chain.pem` | Leaf | `0` | `true` |
 
 Serve the leaf first, followed by its intermediates. In Bash CI steps, enable `set -o pipefail` and use [`jq -e`](docs/quickstart.md#a-chain-in-the-wrong-order) to catch presentation failures as well as trust failures.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="demo/demo-dark.gif">
-  <img alt="y509 opens a five-certificate bundle: the list shows one leaf expired and one with 4 days left, validating the leaf says the chain links up to a root that is not in the system trust store, and the Findings tab reports a redundant root and leaf-not-first order" src="demo/demo-light.gif" width="800">
-</picture>
 
 ## Usage
 
@@ -96,31 +96,18 @@ PKCS#7, PKCS#12 and Kubernetes TLS secrets are detected by content. An existing 
 ## What it does not do
 
 - Test ciphers or protocol versions. It is not a TLS scanner; use [testssl.sh](https://github.com/testssl/testssl.sh) or [sslyze](https://github.com/nabla-c0d3/sslyze) for that.
-- Fetch a missing intermediate from the AIA URL. Filling the gap would hide the misconfiguration y509 is there to find.
+- Fetch a missing intermediate from the AIA URL. That would hide the misconfiguration.
 - Issue or change anything: no CA, no key generation, no CSRs, and nothing on a remote is modified.
 
-`openssl s_client -showcerts` prints the same chain, and exits 0 when verification fails. y509 sets its exit code from the result and says what is wrong with how the chain was served. The full list of non-goals is in [ROADMAP.md](ROADMAP.md#non-goals).
+The full list of non-goals is in [ROADMAP.md](ROADMAP.md#non-goals).
 
-## Keybindings
+## Keys and configuration
 
-`?` in the TUI shows them all. The table is in [docs/guide/tui.md](docs/guide/tui.md#keybindings).
-
-## Configuration
-
-`~/.y509.yaml` sets the expiry warning window and the colours (Catppuccin Mocha by default). See [docs/guide/tui.md](docs/guide/tui.md#configuration).
+`?` in the TUI shows the keys. `~/.y509.yaml` sets the expiry warning window and the colours. Both are described in [docs/guide/tui.md](docs/guide/tui.md).
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before sending a patch, and [ROADMAP.md](ROADMAP.md) for plans and non-goals.
-
-Built on the [Charm](https://charm.sh) v2 stack: [Bubble Tea](https://charm.land/bubbletea/v2), [Lip Gloss](https://charm.land/lipgloss/v2), [Bubbles](https://charm.land/bubbles/v2), [huh](https://charm.land/huh/v2).
-
-```bash
-make build       # Build with version info
-make test        # Run tests
-make lint        # Run golangci-lint
-make vulncheck   # Run govulncheck
-```
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before sending a patch, and [ROADMAP.md](ROADMAP.md) for plans.
 
 ## Security
 

@@ -301,11 +301,14 @@ func selfSignatureBroken(cert *x509.Certificate) bool {
 	return err != nil && !uncheckable(cert, err)
 }
 
-// uncheckable reports whether err from checking cert's signature against its
-// own key means Go refused to check it, rather than that it is wrong.
-func uncheckable(cert *x509.Certificate, err error) bool {
+// uncheckable reports whether err from checking a signature against signer's
+// key means Go refused to check it, rather than that it is wrong.
+func uncheckable(signer *x509.Certificate, err error) bool {
+	if err == nil {
+		return false
+	}
 	// crypto/rsa refuses keys this small with an error it does not export.
-	if pub, ok := cert.PublicKey.(*rsa.PublicKey); ok && pub.N.BitLen() < 1024 {
+	if pub, ok := signer.PublicKey.(*rsa.PublicKey); ok && pub.N.BitLen() < 1024 {
 		return true
 	}
 	var insecure x509.InsecureAlgorithmError

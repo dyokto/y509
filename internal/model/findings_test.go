@@ -207,3 +207,18 @@ func TestChainPositionSameNameLeafIsNotRoot(t *testing.T) {
 		t.Errorf("want the leaf labelled Leaf:\n%s", out)
 	}
 }
+
+// TestSelfSignedFilterAgreesWithTheChainTable: a root whose signature Go does
+// not check is still a root to both.
+func TestSelfSignedFilterAgreesWithTheChainTable(t *testing.T) {
+	leaf, _, root := testChain(t)
+	old := *root.Certificate
+	old.SignatureAlgorithm = x509.MD5WithRSA
+
+	m := *NewModel([]*certificate.Info{leaf, {Certificate: &old}}, loadTestConfig(t))
+	m.filterType = "self-signed"
+	m = m.applyFilter()
+	if len(m.certificates) != 1 || m.certificates[0].Certificate != &old {
+		t.Errorf("the filter matched %d certificates, want only the root", len(m.certificates))
+	}
+}

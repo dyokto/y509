@@ -557,25 +557,28 @@ func TestPathsP256CAWithoutALeaf(t *testing.T) {
 // TestPathsP256CACleanPathExpiresFirst: a clean path is no comfort when it is
 // gone by the cut-off and the leaf is not.
 func TestPathsP256CACleanPathExpiresFirst(t *testing.T) {
-	cutoff := pathsNow.AddDate(0, 2, 0)
 	p384Root, inter, leaf := p256CAFixture(t, elliptic.P384(), elliptic.P384())
 	p256Root := pathsMint(t, pathsCertOpts{cn: "P-256 Root", isCA: true}, nil)
 	cross := func(parent *pathsCA, notAfter time.Time) *x509.Certificate {
 		return pathsMint(t, pathsCertOpts{isCA: true, subject: &inter.cert.Subject, key: inter.key, notAfter: notAfter}, parent).cert
 	}
+	cutoff := pathsNow.AddDate(0, 2, 0)
+	afterLeaf := leaf.cert.NotAfter.AddDate(0, 1, 0)
 	viaP256 := cross(p256Root, time.Time{})
 	for _, tt := range []struct {
 		name     string
+		cutoff   time.Time
 		notAfter time.Time
 		want     []PathReason
 	}{
-		{"clean path gone by then", cutoff.AddDate(0, 0, -1), []PathReason{ReasonP256CA}},
-		{"clean path still there", cutoff.AddDate(0, 0, 1), nil},
+		{"clean path gone by then", cutoff, cutoff.AddDate(0, 0, -1), []PathReason{ReasonP256CA}},
+		{"clean path still there", cutoff, cutoff.AddDate(0, 0, 1), nil},
+		{"clean path outlives the leaf", afterLeaf, afterLeaf.AddDate(0, 0, -1), nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r := analyze(t, []*x509.Certificate{leaf.cert, viaP256, cross(p384Root, tt.notAfter)}, PathsOptions{
 				Stores: []PathStore{{ID: "chrome",
-					Roots: []*x509.Certificate{p384Root.cert, p256Root.cert}, P256CADistrust: cutoff}},
+					Roots: []*x509.Certificate{p384Root.cert, p256Root.cert}, P256CADistrust: tt.cutoff}},
 				CurrentTime: pathsNow,
 			})
 			wantVerdict(t, result(t, r, "chrome"), PathValidates, tt.want...)

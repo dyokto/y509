@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#F4F1EA"/>
-  <circle cx="16" cy="16" r="12.5" fill="none" stroke="#121214" stroke-width="2.5"/>
-  <rect x="9.5" y="12.5" width="4" height="2.5" fill="#121214"/>
-  <rect x="17.5" y="12.5" width="4" height="2.5" fill="#121214"/>
-  <rect x="12" y="20" width="6" height="2" fill="#121214"/>
-  <rect x="20" y="17.5" width="5" height="5" fill="#FF5B14"/>
+  <circle cx="16" cy="16" r="16" fill="#F6F0E0"/>
+  <circle cx="4.5" cy="16.5" r="3.2" fill="#D9A97C" stroke="#24140C" stroke-width="1.5"/>
+  <circle cx="27.5" cy="16.5" r="3.2" fill="#D9A97C" stroke="#24140C" stroke-width="1.5"/>
+  <path d="M16 2.2c7 0 11 5 11 12.3S23 29.8 16 29.8 5 22 5 14.5 9 2.2 16 2.2Z" fill="#8A5230" stroke="#24140C" stroke-width="1.5"/>
+  <path d="M16 10.5c2-2.3 8-2 8 2.7 0 2.3-1 3.3-1 4.8 0 5-3 9-7 9s-7-4-7-9c0-1.5-1-2.5-1-4.8 0-4.7 6-5 8-2.7Z" fill="#E9C9A0" stroke="#24140C" stroke-width="1.3"/>
+  <path d="M9.8 12.5h4.7a2.350 2.350 0 0 1-4.7 0ZM17.5 12.5h4.7a2.350 2.350 0 0 1-4.7 0Z" fill="#24140C"/>
+  <path d="M14.3 17.8h.2M17.5 17.8h.2" stroke="#24140C" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M12.3 23c2.2-1.5 5.2-1.5 7.4 0" fill="none" stroke="#24140C" stroke-width="1.6" stroke-linecap="round"/>
 </svg>

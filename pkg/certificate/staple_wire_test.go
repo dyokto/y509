@@ -219,6 +219,33 @@ func TestFetchChainSameNameLeafIsNotItsOwnIssuer(t *testing.T) {
 	}
 }
 
+// TestStapleIssuer: the issuer is found by name and signature, not by its place
+// in the chain.
+func TestStapleIssuer(t *testing.T) {
+	ca, caKey := issue(t, "Staple CA", true, nil, nil)
+	leaf, _ := issue(t, "staple.test", false, ca, caKey)
+	own, _ := issue(t, "own.test", false, nil, nil)
+	stray, _ := issue(t, "Stray", true, nil, nil)
+
+	for _, tc := range []struct {
+		name string
+		leaf *x509.Certificate
+		rest []*x509.Certificate
+		want *x509.Certificate
+	}{
+		{"issuer next", leaf, []*x509.Certificate{ca}, ca},
+		{"issuer after a stray", leaf, []*x509.Certificate{stray, ca}, ca},
+		{"only a stray", leaf, []*x509.Certificate{stray}, nil},
+		{"nothing else", leaf, nil, nil},
+		{"self-signed", own, nil, own},
+		{"self-signed with a stray", own, []*x509.Certificate{stray}, own},
+	} {
+		if got := stapleIssuer(tc.leaf, tc.rest); got != tc.want {
+			t.Errorf("%s: got the wrong issuer: %v", tc.name, got)
+		}
+	}
+}
+
 // TestFetchChainWithoutAStaple covers the common case. The absence is recorded
 // as an absence, never as a problem.
 func TestFetchChainWithoutAStaple(t *testing.T) {

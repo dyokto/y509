@@ -277,6 +277,8 @@ func chainTerminus(sorted []*x509.Certificate) *x509.Certificate {
 // for a certificate with a missing issuer. A signature Go can check and that
 // fails does not: a CA's new key certified by its old one under the same name
 // looks just like that, and is a normal thing to send.
+//
+// So true is not proof of a valid self-signature, and says nothing about trust.
 func IsSelfSigned(cert *x509.Certificate) bool {
 	if cert.Issuer.String() != cert.Subject.String() {
 		return false

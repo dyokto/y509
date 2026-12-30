@@ -343,7 +343,7 @@ func TestPathsRealP256CA(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a warning must not change the exit status: %v\n%s", err, out)
 	}
-	if n := strings.Count(out, "• P-256 CA: "+issuer); n != 1 {
+	if n := strings.Count(out, "• P-256 CA: "+issuer+" (issued by SSL.com TLS Transit ECC CA R2)"); n != 1 {
 		t.Errorf("%d P-256 CA findings, want 1, from chrome:\n%s", n, out)
 	}
 	if !strings.Contains(out, "from 2027-03-15; the leaf expires first, on 2027-02-22") {

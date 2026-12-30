@@ -255,12 +255,29 @@ func TestDistrustAfterParsed(t *testing.T) {
 }
 
 // TestP256CADistrustIsChromeOnly: the other clients have announced nothing.
+// Chrome's cut-off is an instant, midnight UTC.
 func TestP256CADistrustIsChromeOnly(t *testing.T) {
 	c := mustLoad(t)
 	for i, store := range c.PathStores(c.Snapshots()) {
-		chrome := c.Snapshots()[i].Family == "chrome"
-		if store.P256CADistrust.IsZero() == chrome {
-			t.Errorf("%s: P-256 CA cut-off %v", store.ID, store.P256CADistrust)
+		var want time.Time
+		if c.Snapshots()[i].Family == "chrome" {
+			want = time.Date(2027, time.March, 15, 0, 0, 0, 0, time.UTC)
+		}
+		if !store.P256CADistrust.Equal(want) {
+			t.Errorf("%s: P-256 CA cut-off %v, want %v", store.ID, store.P256CADistrust, want)
+		}
+	}
+}
+
+// TestPathStoresCarriesEveryConstraint: the CLI and the TUI both get their
+// stores here, so a field dropped would loosen both without a sound.
+func TestPathStoresCarriesEveryConstraint(t *testing.T) {
+	c := mustLoad(t)
+	for i, store := range c.PathStores(c.Snapshots()) {
+		s := c.Snapshots()[i]
+		if store.ID != s.ID || len(store.Roots) != len(s.Roots) ||
+			len(store.NotServerAuth) != len(s.NotServerAuth) || len(store.DistrustAfter) != len(s.DistrustAfter) {
+			t.Errorf("%s: store does not match its snapshot", s.ID)
 		}
 	}
 }

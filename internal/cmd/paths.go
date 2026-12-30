@@ -43,14 +43,16 @@ is reported with a "distrust date from notBefore" finding.
 
 Chrome rejects any chain to its own roots with an ECDSA P-256 CA key in it from
 2027-03-15. Until then such a chain validates with a "P-256 CA" finding; from
-that date it fails, as --at 2027-03-15 shows. A P-256 leaf is not affected.
+that date it fails. --at 2027-03-15 shows it, if the leaf is still valid then.
+A P-256 leaf is not affected.
 
-The exit status is 0 when every selected store validates the chain as sent
-and every certificate in the input could be read. Findings on a store that
+The exit status is 0 when every selected store validates the chain as sent and
+every certificate in the input could be read. Findings on a store that
 validates (a served CA outside its validity, a distrust date read from
-notBefore, an upcoming P-256 CA cut-off, a lifetime over the BR limit) are printed but do not change it;
-gate on them with --json. The leaf is checked against a hostname only for a
-live target or with --host; the Host line says which.
+notBefore, an upcoming P-256 CA cut-off, a lifetime over the BR limit) are
+printed but do not change it; gate on them with --json. The leaf is checked
+against a hostname only for a live target or with --host; the Host line says
+which.
 
   y509 paths example.com:443
   y509 paths chain.pem --store curl,debian-12

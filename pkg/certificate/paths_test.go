@@ -540,6 +540,70 @@ func TestPathsP256CALeafExpiresFirst(t *testing.T) {
 	}
 }
 
+// TestPathsP256CAWithoutALeaf: input that is only CA certificates, such as
+// certbot's chain.pem, has a CA where the leaf goes, and it counts.
+func TestPathsP256CAWithoutALeaf(t *testing.T) {
+	cutoff := pathsNow.AddDate(0, 1, 0)
+	root, inter, _ := p256CAFixture(t, elliptic.P384(), elliptic.P256())
+	for at, want := range map[time.Time]PathVerdict{pathsNow: PathValidates, cutoff: PathFails} {
+		r := analyze(t, []*x509.Certificate{inter.cert}, PathsOptions{
+			Stores:      []PathStore{{ID: "chrome", Roots: []*x509.Certificate{root.cert}, P256CADistrust: cutoff}},
+			CurrentTime: at,
+		})
+		wantVerdict(t, result(t, r, "chrome"), want, ReasonP256CA)
+	}
+}
+
+// TestPathsP256CACleanPathExpiresFirst: a clean path is no comfort when it is
+// gone by the cut-off and the leaf is not.
+func TestPathsP256CACleanPathExpiresFirst(t *testing.T) {
+	cutoff := pathsNow.AddDate(0, 2, 0)
+	p384Root, inter, leaf := p256CAFixture(t, elliptic.P384(), elliptic.P384())
+	p256Root := pathsMint(t, pathsCertOpts{cn: "P-256 Root", isCA: true}, nil)
+	cross := func(parent *pathsCA, notAfter time.Time) *x509.Certificate {
+		return pathsMint(t, pathsCertOpts{isCA: true, subject: &inter.cert.Subject, key: inter.key, notAfter: notAfter}, parent).cert
+	}
+	viaP256 := cross(p256Root, time.Time{})
+	for _, tt := range []struct {
+		name     string
+		notAfter time.Time
+		want     []PathReason
+	}{
+		{"clean path gone by then", cutoff.AddDate(0, 0, -1), []PathReason{ReasonP256CA}},
+		{"clean path still there", cutoff.AddDate(0, 0, 1), nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := analyze(t, []*x509.Certificate{leaf.cert, viaP256, cross(p384Root, tt.notAfter)}, PathsOptions{
+				Stores: []PathStore{{ID: "chrome",
+					Roots: []*x509.Certificate{p384Root.cert, p256Root.cert}, P256CADistrust: cutoff}},
+				CurrentTime: pathsNow,
+			})
+			wantVerdict(t, result(t, r, "chrome"), PathValidates, tt.want...)
+		})
+	}
+}
+
+// TestPathsP256CASameName: two certificates for one P-256 CA are two findings
+// a reader can tell apart, before the cut-off and after it.
+func TestPathsP256CASameName(t *testing.T) {
+	cutoff := pathsNow.AddDate(0, 1, 0)
+	root, inter, leaf := p256CAFixture(t, elliptic.P384(), elliptic.P256())
+	other, _, _ := p256CAFixture(t, elliptic.P384(), elliptic.P384())
+	otherName := pkix.Name{CommonName: "Other Root"}
+	other = pathsMint(t, pathsCertOpts{isCA: true, subject: &otherName, key: other.key}, nil)
+	cross := pathsMint(t, pathsCertOpts{isCA: true, subject: &inter.cert.Subject, key: inter.key}, other)
+	for _, at := range []time.Time{pathsNow, cutoff} {
+		r := analyze(t, []*x509.Certificate{leaf.cert, inter.cert, cross.cert}, PathsOptions{
+			Stores:      []PathStore{{ID: "chrome", Roots: []*x509.Certificate{root.cert, other.cert}, P256CADistrust: cutoff}},
+			CurrentTime: at,
+		})
+		f := result(t, r, "chrome").Findings
+		if len(f) != 2 || f[0].Detail == f[1].Detail {
+			t.Errorf("at %s: want two distinct findings, got %+v", at, f)
+		}
+	}
+}
+
 func TestPathsLifetimeBeyondBaselineRequirements(t *testing.T) {
 	g := newGenY(t)
 	// Issued 2026-06-01, when BR section 6.3.2 allowed 200 days.

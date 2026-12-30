@@ -329,6 +329,23 @@ func TestHandlePathsCommandNotesUnreadableBlocks(t *testing.T) {
 	}
 }
 
+// TestHandlePathsCommandReportsAP256CA: the popup has no --at, so the input is
+// the CA certificates of a real chain, which outlive its leaf. The finding is a
+// warning or a failure depending on today's date; it is named either way.
+func TestHandlePathsCommandReportsAP256CA(t *testing.T) {
+	certs, err := certificate.LoadCertificates("../../testdata/paths/example.com-p256-ca.pem")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := *NewModel(certs[1:], loadTestConfig(t))
+	m.SetDimensions(100, 30)
+	for _, line := range strings.Split(m.handlePathsCommand().popupMessage, "\n") {
+		if strings.Contains(line, "chrome-") != strings.Contains(line, "P-256 CA") {
+			t.Errorf("only the Chrome store should name the P-256 CA: %q", line)
+		}
+	}
+}
+
 // TestPathsSummaryMarksAFragilePass: a store that validates with a finding is
 // not a plain ✅.
 func TestPathsSummaryMarksAFragilePass(t *testing.T) {

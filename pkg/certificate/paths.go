@@ -391,7 +391,7 @@ func (a *pathAnalysis) analyzeStore(store PathStore) StoreResult {
 			for _, c := range cas {
 				p256Rejected = append(p256Rejected, p256Finding(c, fmt.Sprintf(
 					"%s has an ECDSA P-256 key, and this store's client rejects any path with a P-256 CA since %s; replace the certificate with one from a CA without P-256 in its chain",
-					commonName(c), store.P256CADistrust.UTC().Format("2006-01-02"))))
+					a.describeCandidate(c), store.P256CADistrust.UTC().Format("2006-01-02"))))
 			}
 			return true
 		})
@@ -510,7 +510,7 @@ func (a *pathAnalysis) p256Upcoming(store PathStore, paths []CertPath) []PathFin
 	var cas []*x509.Certificate
 	for _, p := range paths {
 		found := p256CAs(p.Certs)
-		if len(found) == 0 {
+		if len(found) == 0 && a.lastsUntil(p, store.P256CADistrust) {
 			remaining = append(remaining, p)
 		}
 		cas = append(cas, found...)
@@ -534,19 +534,33 @@ func (a *pathAnalysis) p256Upcoming(store PathStore, paths []CertPath) []PathFin
 	for _, c := range cas {
 		out = append(out, p256Finding(c, fmt.Sprintf(
 			"%s has an ECDSA P-256 key, and this store's client rejects any path with a P-256 CA from %s; %s",
-			commonName(c), store.P256CADistrust.UTC().Format("2006-01-02"), then)))
+			a.describeCandidate(c), store.P256CADistrust.UTC().Format("2006-01-02"), then)))
 	}
 	return dedupeFindings(out)
+}
+
+// lastsUntil reports whether a path is still there at t as far as its CA
+// certificates go. A leaf that expires before t makes the question moot: the
+// path only has to last as long as the leaf does.
+func (a *pathAnalysis) lastsUntil(p CertPath, t time.Time) bool {
+	if a.leaf.NotAfter.Before(t) {
+		t = a.leaf.NotAfter
+	}
+	return !slices.ContainsFunc(p.Certs, func(c *x509.Certificate) bool { return c.NotAfter.Before(t) })
 }
 
 func p256Finding(c *x509.Certificate, detail string) PathFinding {
 	return PathFinding{Reason: ReasonP256CA, Subject: commonName(c), sha256: sha256Hex(c), Detail: detail}
 }
 
-// p256CAs returns the certificates above the leaf with an ECDSA P-256 key.
+// p256CAs returns the CA certificates with an ECDSA P-256 key. The first
+// certificate counts too when it is a CA, as in a file of intermediates only.
 func p256CAs(chain []*x509.Certificate) []*x509.Certificate {
 	var out []*x509.Certificate
-	for _, c := range chain[1:] {
+	for i, c := range chain {
+		if i == 0 && !c.IsCA {
+			continue
+		}
 		if pub, ok := c.PublicKey.(*ecdsa.PublicKey); ok && pub.Curve == elliptic.P256() {
 			out = append(out, c)
 		}

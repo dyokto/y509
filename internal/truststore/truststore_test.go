@@ -96,18 +96,6 @@ func TestBundledISRGRoots(t *testing.T) {
 	}
 }
 
-// pathStores turns snapshots into the analysis's stores.
-func pathStores(c *Catalog, snaps []Snapshot) []certificate.PathStore {
-	var out []certificate.PathStore
-	for _, s := range snaps {
-		out = append(out, certificate.PathStore{
-			ID: s.ID, Name: s.Name, Version: s.Version, Date: s.Date,
-			Roots: c.Roots(s), NotServerAuth: c.NotServerAuth(s), DistrustAfter: c.DistrustAfter(s),
-		})
-	}
-	return out
-}
-
 func byCN(t *testing.T, c *Catalog, cn, issuer string) *x509.Certificate {
 	t.Helper()
 	for _, cert := range c.Intermediates() {
@@ -131,7 +119,7 @@ func TestRealISRGGenerationY(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := certificate.PathsOptions{
-		Stores:        pathStores(c, snaps),
+		Stores:        c.PathStores(snaps),
 		Intermediates: c.Intermediates(),
 		KnownRoots:    c.KnownRoots(),
 		CurrentTime:   time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC),
@@ -208,7 +196,7 @@ func TestRealISRGRootX2VersionAxis(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := certificate.AnalyzePaths([]*x509.Certificate{e7}, certificate.PathsOptions{
-		Stores:        pathStores(c, snaps),
+		Stores:        c.PathStores(snaps),
 		Intermediates: c.Intermediates(),
 		KnownRoots:    c.KnownRoots(),
 		CurrentTime:   time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC),

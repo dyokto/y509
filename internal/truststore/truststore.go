@@ -23,6 +23,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/dyokto/y509/pkg/certificate"
 )
 
 // FormatVersion is the manifest format this package reads. A manifest with any
@@ -304,6 +306,24 @@ func (c *Catalog) DistrustAfter(s Snapshot) map[string]time.Time {
 		// Parse checked every value parses.
 		t, _ := time.Parse(time.RFC3339, when)
 		out[fp] = t
+	}
+	return out
+}
+
+// PathStores turns snapshots into the stores certificate.AnalyzePaths checks.
+// `y509 paths` and the TUI both build theirs here, so they cannot disagree.
+func (c *Catalog) PathStores(snapshots []Snapshot) []certificate.PathStore {
+	out := make([]certificate.PathStore, 0, len(snapshots))
+	for _, s := range snapshots {
+		out = append(out, certificate.PathStore{
+			ID:            s.ID,
+			Name:          s.Name,
+			Version:       s.Version,
+			Date:          s.Date,
+			Roots:         c.Roots(s),
+			NotServerAuth: c.NotServerAuth(s),
+			DistrustAfter: c.DistrustAfter(s),
+		})
 	}
 	return out
 }

@@ -148,17 +148,7 @@ func pathsOptionsFromFlags(cmd *cobra.Command, catalog *truststore.Catalog) (cer
 	if err != nil {
 		return opts, err
 	}
-	for _, s := range snapshots {
-		opts.Stores = append(opts.Stores, certificate.PathStore{
-			ID:            s.ID,
-			Name:          s.Name,
-			Version:       s.Version,
-			Date:          s.Date,
-			Roots:         catalog.Roots(s),
-			NotServerAuth: catalog.NotServerAuth(s),
-			DistrustAfter: catalog.DistrustAfter(s),
-		})
-	}
+	opts.Stores = catalog.PathStores(snapshots)
 	opts.Intermediates = catalog.Intermediates()
 	opts.KnownRoots = catalog.KnownRoots()
 

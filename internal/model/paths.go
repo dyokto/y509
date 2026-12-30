@@ -39,17 +39,7 @@ func (m Model) handlePathsCommand() Model {
 		KnownRoots:    catalog.KnownRoots(),
 		DNSName:       m.pathsHost(),
 	}
-	for _, s := range catalog.Snapshots() {
-		opts.Stores = append(opts.Stores, certificate.PathStore{
-			ID:            s.ID,
-			Name:          s.Name,
-			Version:       s.Version,
-			Date:          s.Date,
-			Roots:         catalog.Roots(s),
-			NotServerAuth: catalog.NotServerAuth(s),
-			DistrustAfter: catalog.DistrustAfter(s),
-		})
-	}
+	opts.Stores = catalog.PathStores(catalog.Snapshots())
 	report, err := certificate.AnalyzePaths(m.pathsInput(), opts)
 	if err != nil {
 		return m.alert(fmt.Sprintf("❌  Could not build paths\n\n%v", err))

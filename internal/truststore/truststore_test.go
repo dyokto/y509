@@ -254,6 +254,17 @@ func TestDistrustAfterParsed(t *testing.T) {
 	}
 }
 
+// TestP256CADistrustIsChromeOnly: the other clients have announced nothing.
+func TestP256CADistrustIsChromeOnly(t *testing.T) {
+	c := mustLoad(t)
+	for i, store := range c.PathStores(c.Snapshots()) {
+		chrome := c.Snapshots()[i].Family == "chrome"
+		if store.P256CADistrust.IsZero() == chrome {
+			t.Errorf("%s: P-256 CA cut-off %v", store.ID, store.P256CADistrust)
+		}
+	}
+}
+
 // fixture builds a manifest and pool around one certificate.
 func fixture(t *testing.T, mutate func(*Manifest)) ([]byte, []byte) {
 	t.Helper()

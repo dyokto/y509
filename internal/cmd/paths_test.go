@@ -331,3 +331,22 @@ func TestPathsNamesCertificatesWithoutACommonName(t *testing.T) {
 		}
 	}
 }
+
+// TestPathsRealP256CA runs the chain example.com served on 2026-12-30: a P-256
+// leaf under a P-256 intermediate, under P-384 CAs. Only the Chrome store
+// objects, and only to the intermediate.
+func TestPathsRealP256CA(t *testing.T) {
+	const chain = "../../testdata/paths/example.com-p256-ca.pem"
+	const issuer = "Cloudflare TLS Issuing ECC CA 3"
+
+	out, err := runRoot(t, "paths", chain, "--store", "chrome,debian-12", "--at", "2026-12-30")
+	if err != nil {
+		t.Fatalf("a warning must not change the exit status: %v\n%s", err, out)
+	}
+	if n := strings.Count(out, "• P-256 CA: "+issuer); n != 1 {
+		t.Errorf("%d P-256 CA findings, want 1, from chrome:\n%s", n, out)
+	}
+	if !strings.Contains(out, "from 2027-03-15; the leaf expires first, on 2027-02-22") {
+		t.Errorf("finding lacks the dates:\n%s", out)
+	}
+}

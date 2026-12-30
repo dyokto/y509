@@ -310,19 +310,36 @@ func (c *Catalog) DistrustAfter(s Snapshot) map[string]time.Time {
 	return out
 }
 
+// chromeP256CADistrust is when Chrome (164 and later) starts rejecting any
+// chain to a Chrome Root Store root that has an ECDSA P-256 CA key in it:
+// https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o
+var chromeP256CADistrust = time.Date(2027, time.March, 15, 0, 0, 0, 0, time.UTC)
+
+// P256CADistrust returns when the snapshot's client starts rejecting chains
+// with an ECDSA P-256 CA key, or the zero time if y509 knows of no such date.
+// It is client policy, not part of root_store.textproto, so it is not in the
+// manifest.
+func (c *Catalog) P256CADistrust(s Snapshot) time.Time {
+	if s.Family == "chrome" {
+		return chromeP256CADistrust
+	}
+	return time.Time{}
+}
+
 // PathStores turns snapshots into the stores certificate.AnalyzePaths checks.
 // `y509 paths` and the TUI both build theirs here, so they cannot disagree.
 func (c *Catalog) PathStores(snapshots []Snapshot) []certificate.PathStore {
 	out := make([]certificate.PathStore, 0, len(snapshots))
 	for _, s := range snapshots {
 		out = append(out, certificate.PathStore{
-			ID:            s.ID,
-			Name:          s.Name,
-			Version:       s.Version,
-			Date:          s.Date,
-			Roots:         c.Roots(s),
-			NotServerAuth: c.NotServerAuth(s),
-			DistrustAfter: c.DistrustAfter(s),
+			ID:             s.ID,
+			Name:           s.Name,
+			Version:        s.Version,
+			Date:           s.Date,
+			Roots:          c.Roots(s),
+			NotServerAuth:  c.NotServerAuth(s),
+			DistrustAfter:  c.DistrustAfter(s),
+			P256CADistrust: c.P256CADistrust(s),
 		})
 	}
 	return out

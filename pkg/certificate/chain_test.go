@@ -403,6 +403,28 @@ func TestAnalyzeChain_SameNameIsNotSelfSigned(t *testing.T) {
 	}
 }
 
+// TestAnalyzeChain_KeyRollover: a CA's new key certified by its old one has the
+// same name as subject and issuer. It is a link in the chain, not a root.
+func TestAnalyzeChain_KeyRollover(t *testing.T) {
+	oldRoot, oldKey := issue(t, "Root", true, nil, nil)
+	link, linkKey := issue(t, "Root", true, oldRoot, oldKey)
+	leaf, _ := issue(t, "leaf.example.com", false, link, linkKey)
+
+	for _, tt := range []struct {
+		name string
+		sent []*x509.Certificate
+		want []string
+	}{
+		{"old root left to the client", []*x509.Certificate{leaf, link}, nil},
+		{"old root sent", []*x509.Certificate{leaf, link, oldRoot}, []string{"redundant root"}},
+		{"wrong order", []*x509.Certificate{leaf, oldRoot, link}, []string{"redundant root", "out of order"}},
+	} {
+		if got := problemNames(AnalyzeChain(tt.sent)); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
 // TestAnalyzeChain_UncheckableSelfSignature: a self-signature Go cannot check
 // is taken at its word, so an SLH-DSA or MD5 certificate is not reported as
 // missing an issuer.

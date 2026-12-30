@@ -415,6 +415,198 @@ func TestPathsBackdatedLeafUnderDistrustedRoot(t *testing.T) {
 	wantVerdict(t, result(t, r, "plain"), PathValidates)
 }
 
+// p256CAFixture is a chain whose CAs use the given curves, with a P-256 leaf
+// throughout: a P-256 leaf is out of scope and must never be reported.
+func p256CAFixture(t *testing.T, rootCurve, interCurve elliptic.Curve) (root, inter, leaf *pathsCA) {
+	t.Helper()
+	key := func(c elliptic.Curve) crypto.Signer {
+		k, err := ecdsa.GenerateKey(c, rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	root = pathsMint(t, pathsCertOpts{cn: "Curve Root", isCA: true, key: key(rootCurve)}, nil)
+	inter = pathsMint(t, pathsCertOpts{cn: "Curve Issuer", isCA: true, key: key(interCurve)}, root)
+	leaf = pathsMint(t, pathsCertOpts{
+		cn: "curve.test", dns: []string{"curve.test"}, eku: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		notBefore: pathsNow.AddDate(0, 0, -10), notAfter: pathsNow.AddDate(0, 0, 180), key: key(elliptic.P256()),
+	}, inter)
+	return root, inter, leaf
+}
+
+// TestPathsP256CA: only a store with a cut-off objects, only to a CA key, and
+// it is a warning up to the cut-off and a failure from that instant on.
+func TestPathsP256CA(t *testing.T) {
+	cutoff := time.Date(2027, time.March, 15, 0, 0, 0, 0, time.UTC)
+	p256, p384 := elliptic.P256(), elliptic.P384()
+	for _, tt := range []struct {
+		name        string
+		root, inter elliptic.Curve
+		subjects    []string
+	}{
+		{"leaf only", p384, p384, nil},
+		{"intermediate", p384, p256, []string{"Curve Issuer"}},
+		{"root", p256, p384, []string{"Curve Root"}},
+		{"both", p256, p256, []string{"Curve Issuer", "Curve Root"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root, inter, leaf := p256CAFixture(t, tt.root, tt.inter)
+			opts := PathsOptions{Stores: []PathStore{
+				{ID: "chrome", Roots: []*x509.Certificate{root.cert}, P256CADistrust: cutoff},
+				{ID: "other", Roots: []*x509.Certificate{root.cert}},
+			}}
+			for _, at := range []time.Time{pathsNow, cutoff.Add(-time.Second), cutoff} {
+				opts.CurrentTime = at
+				r := analyze(t, []*x509.Certificate{leaf.cert, inter.cert}, opts)
+				wantVerdict(t, result(t, r, "other"), PathValidates)
+
+				res := result(t, r, "chrome")
+				want := PathValidates
+				if len(tt.subjects) > 0 && !at.Before(cutoff) {
+					want = PathFails
+				}
+				if res.Verdict != want {
+					t.Errorf("at %s: verdict %s, want %s", at, res.Verdict, want)
+				}
+				var got []string
+				for _, f := range res.Findings {
+					if f.Reason != ReasonP256CA {
+						t.Errorf("at %s: unexpected finding %+v", at, f)
+					}
+					got = append(got, f.Subject)
+				}
+				if !slices.Equal(got, tt.subjects) {
+					t.Errorf("at %s: subjects %v, want %v", at, got, tt.subjects)
+				}
+			}
+		})
+	}
+}
+
+// TestPathsP256CAWithAnotherPath: a P-256 cross-sign is harmless while a path
+// without it does as well, and is reported when what is left does worse.
+func TestPathsP256CAWithAnotherPath(t *testing.T) {
+	cutoff := pathsNow.AddDate(0, 1, 0)
+	root, inter, leaf := p256CAFixture(t, elliptic.P384(), elliptic.P384())
+	p256Root := pathsMint(t, pathsCertOpts{cn: "P-256 Root", isCA: true}, nil)
+	cross := pathsMint(t, pathsCertOpts{isCA: true, subject: &inter.cert.Subject, key: inter.key}, p256Root)
+	opts := PathsOptions{
+		Stores: []PathStore{{ID: "chrome",
+			Roots: []*x509.Certificate{root.cert, p256Root.cert}, P256CADistrust: cutoff}},
+		Intermediates: []*x509.Certificate{inter.cert},
+	}
+	for _, tt := range []struct {
+		name          string
+		sent          []*x509.Certificate
+		at            time.Time
+		verdict       PathVerdict
+		reasons       []PathReason
+		wantRemaining bool
+	}{
+		{"both sent, before", []*x509.Certificate{leaf.cert, inter.cert, cross.cert}, pathsNow, PathValidates, nil, false},
+		{"both sent, after", []*x509.Certificate{leaf.cert, inter.cert, cross.cert}, cutoff, PathValidates, nil, false},
+		{"P-256 path sent, before", []*x509.Certificate{leaf.cert, cross.cert}, pathsNow, PathValidates, []PathReason{ReasonP256CA}, true},
+		{"P-256 path sent, after", []*x509.Certificate{leaf.cert, cross.cert}, cutoff, PathNeedsIntermediate, []PathReason{ReasonMissingIntermediate, ReasonP256CA}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			opts.CurrentTime = tt.at
+			res := result(t, analyze(t, tt.sent, opts), "chrome")
+			wantVerdict(t, res, tt.verdict, tt.reasons...)
+			if tt.wantRemaining && !strings.Contains(res.Findings[0].Detail, "did not send") {
+				t.Errorf("detail should say what is left: %q", res.Findings[0].Detail)
+			}
+		})
+	}
+}
+
+// TestPathsP256CALeafExpiresFirst: a leaf that is gone before the cut-off never
+// fails on it, so the finding is about the renewal.
+func TestPathsP256CALeafExpiresFirst(t *testing.T) {
+	root, inter, leaf := p256CAFixture(t, elliptic.P384(), elliptic.P256())
+	for cutoff, want := range map[time.Time]string{
+		leaf.cert.NotAfter.Add(-time.Hour): "replace the certificate",
+		leaf.cert.NotAfter.Add(time.Hour):  "the leaf expires first",
+	} {
+		r := analyze(t, []*x509.Certificate{leaf.cert, inter.cert}, PathsOptions{
+			Stores:      []PathStore{{ID: "chrome", Roots: []*x509.Certificate{root.cert}, P256CADistrust: cutoff}},
+			CurrentTime: pathsNow,
+		})
+		res := result(t, r, "chrome")
+		wantVerdict(t, res, PathValidates, ReasonP256CA)
+		if !strings.Contains(res.Findings[0].Detail, want) {
+			t.Errorf("detail %q lacks %q", res.Findings[0].Detail, want)
+		}
+	}
+}
+
+// TestPathsP256CAWithoutALeaf: input that is only CA certificates, such as
+// certbot's chain.pem, has a CA where the leaf goes, and it counts.
+func TestPathsP256CAWithoutALeaf(t *testing.T) {
+	cutoff := pathsNow.AddDate(0, 1, 0)
+	root, inter, _ := p256CAFixture(t, elliptic.P384(), elliptic.P256())
+	for at, want := range map[time.Time]PathVerdict{pathsNow: PathValidates, cutoff: PathFails} {
+		r := analyze(t, []*x509.Certificate{inter.cert}, PathsOptions{
+			Stores:      []PathStore{{ID: "chrome", Roots: []*x509.Certificate{root.cert}, P256CADistrust: cutoff}},
+			CurrentTime: at,
+		})
+		wantVerdict(t, result(t, r, "chrome"), want, ReasonP256CA)
+	}
+}
+
+// TestPathsP256CACleanPathExpiresFirst: a clean path is no comfort when it is
+// gone by the cut-off and the leaf is not.
+func TestPathsP256CACleanPathExpiresFirst(t *testing.T) {
+	p384Root, inter, leaf := p256CAFixture(t, elliptic.P384(), elliptic.P384())
+	p256Root := pathsMint(t, pathsCertOpts{cn: "P-256 Root", isCA: true}, nil)
+	cross := func(parent *pathsCA, notAfter time.Time) *x509.Certificate {
+		return pathsMint(t, pathsCertOpts{isCA: true, subject: &inter.cert.Subject, key: inter.key, notAfter: notAfter}, parent).cert
+	}
+	cutoff := pathsNow.AddDate(0, 2, 0)
+	afterLeaf := leaf.cert.NotAfter.AddDate(0, 1, 0)
+	viaP256 := cross(p256Root, time.Time{})
+	for _, tt := range []struct {
+		name     string
+		cutoff   time.Time
+		notAfter time.Time
+		want     []PathReason
+	}{
+		{"clean path gone by then", cutoff, cutoff.AddDate(0, 0, -1), []PathReason{ReasonP256CA}},
+		{"clean path still there", cutoff, cutoff.AddDate(0, 0, 1), nil},
+		{"clean path outlives the leaf", afterLeaf, afterLeaf.AddDate(0, 0, -1), nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := analyze(t, []*x509.Certificate{leaf.cert, viaP256, cross(p384Root, tt.notAfter)}, PathsOptions{
+				Stores: []PathStore{{ID: "chrome",
+					Roots: []*x509.Certificate{p384Root.cert, p256Root.cert}, P256CADistrust: tt.cutoff}},
+				CurrentTime: pathsNow,
+			})
+			wantVerdict(t, result(t, r, "chrome"), PathValidates, tt.want...)
+		})
+	}
+}
+
+// TestPathsP256CASameName: two certificates for one P-256 CA are two findings
+// a reader can tell apart, before the cut-off and after it.
+func TestPathsP256CASameName(t *testing.T) {
+	cutoff := pathsNow.AddDate(0, 1, 0)
+	root, inter, leaf := p256CAFixture(t, elliptic.P384(), elliptic.P256())
+	other, _, _ := p256CAFixture(t, elliptic.P384(), elliptic.P384())
+	otherName := pkix.Name{CommonName: "Other Root"}
+	other = pathsMint(t, pathsCertOpts{isCA: true, subject: &otherName, key: other.key}, nil)
+	cross := pathsMint(t, pathsCertOpts{isCA: true, subject: &inter.cert.Subject, key: inter.key}, other)
+	for _, at := range []time.Time{pathsNow, cutoff} {
+		r := analyze(t, []*x509.Certificate{leaf.cert, inter.cert, cross.cert}, PathsOptions{
+			Stores:      []PathStore{{ID: "chrome", Roots: []*x509.Certificate{root.cert, other.cert}, P256CADistrust: cutoff}},
+			CurrentTime: at,
+		})
+		f := result(t, r, "chrome").Findings
+		if len(f) != 2 || f[0].Detail == f[1].Detail {
+			t.Errorf("at %s: want two distinct findings, got %+v", at, f)
+		}
+	}
+}
+
 func TestPathsLifetimeBeyondBaselineRequirements(t *testing.T) {
 	g := newGenY(t)
 	// Issued 2026-06-01, when BR section 6.3.2 allowed 200 days.
@@ -554,7 +746,7 @@ func TestPathVerdictAndReasonStrings(t *testing.T) {
 		}
 	}
 	seen := map[string]bool{}
-	for r := ReasonRootAbsent; r <= ReasonOther; r++ {
+	for r := ReasonRootAbsent; r <= ReasonP256CA; r++ {
 		s := r.String()
 		if s == "" || seen[s] {
 			t.Errorf("reason %d: empty or duplicate name %q", r, s)

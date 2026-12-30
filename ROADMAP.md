@@ -68,7 +68,7 @@ The check stops 70 days after the bundled list's date, as Chrome's does. `make c
 
 ### Trust store paths
 
-`y509 paths` builds every path against dated, bundled snapshots of the curl, certifi, Debian, OpenJDK and Chrome stores and gives a reason per store: root absent, cross-sign not sent, cross-sign outside validity, EKU, name constraints. `make trust-stores` regenerates the data from pinned sources.
+`y509 paths` builds every path against dated, bundled snapshots of the curl, certifi, Debian, OpenJDK and Chrome stores and gives a reason per store: root absent, cross-sign not sent, cross-sign outside validity, EKU, name constraints. For Chrome it also reports a P-256 CA, which Chrome rejects from 2027-03-15. `make trust-stores` regenerates the data from pinned sources.
 
 Next: more snapshots (Android, Apple, Microsoft), NSS distrust-after dates, and CCADB intermediates bundled rather than passed with `--intermediates`.
 

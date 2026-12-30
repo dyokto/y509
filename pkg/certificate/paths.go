@@ -2,6 +2,8 @@ package certificate
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -103,8 +105,13 @@ const (
 	// backdated leaf passes here and fails there. It makes a pass fragile,
 	// it does not fail one.
 	ReasonDistrustDateApprox
-	// ReasonOther is a verification error none of the above covers.
+	// ReasonOther is a verification error none of the others covers.
 	ReasonOther
+	// ReasonP256CA means the path runs through a CA certificate, the anchor
+	// included, with an ECDSA P-256 key, which this store's client rejects
+	// from a set date. Before that date it makes a pass fragile; from it on,
+	// the path fails. A P-256 leaf is not affected.
+	ReasonP256CA
 )
 
 // String names the reason, the same words the JSON uses.
@@ -136,6 +143,8 @@ func (r PathReason) String() string {
 		return "served invalid CA"
 	case ReasonDistrustDateApprox:
 		return "distrust date from notBefore"
+	case ReasonP256CA:
+		return "P-256 CA"
 	default:
 		return "other"
 	}
@@ -183,6 +192,12 @@ type PathStore struct {
 	// for the issuance time, so a pass under such a root carries a
 	// ReasonDistrustDateApprox finding.
 	DistrustAfter map[string]time.Time
+	// P256CADistrust is when the store's client starts rejecting any path
+	// with an ECDSA P-256 CA key in it, whenever the certificates were
+	// issued. Zero means it does not. It belongs to the store because the
+	// rule only covers paths to that store's roots: a private PKI, trusted
+	// locally, is exempt.
+	P256CADistrust time.Time
 }
 
 // PathsOptions configures AnalyzePaths.
@@ -364,21 +379,43 @@ func (a *pathAnalysis) analyzeStore(store PathStore) StoreResult {
 		})
 		return true
 	})
+	var p256Rejected []PathFinding
+	var p256Chains [][]*x509.Certificate
+	if !store.P256CADistrust.IsZero() && !a.now.Before(store.P256CADistrust) {
+		chains = slices.DeleteFunc(chains, func(chain []*x509.Certificate) bool {
+			cas := p256CAs(chain)
+			if len(cas) == 0 {
+				return false
+			}
+			p256Chains = append(p256Chains, chain)
+			for _, c := range cas {
+				p256Rejected = append(p256Rejected, p256Finding(c, fmt.Sprintf(
+					"%s has an ECDSA P-256 key, and this store's client rejects any path with a P-256 CA since %s; replace the certificate with one from a CA without P-256 in its chain",
+					a.describeCandidate(c), store.P256CADistrust.UTC().Format("2006-01-02"))))
+			}
+			return true
+		})
+	}
 
 	if len(chains) > 0 {
 		res.Paths = a.toPaths(chains)
-		res.Verdict = PathNeedsIntermediate
-		if !res.Paths[0].UsesBundled {
-			res.Verdict = PathValidates
-		}
+		res.Verdict = pathsBestVerdict(res.Paths)
 		if res.Verdict == PathNeedsIntermediate {
 			res.Findings = append(res.Findings, a.missingIntermediate(res.Paths[0]))
 		}
+		// Paths lists only what the client still accepts, so a rejected path
+		// shows up as a finding or not at all.
+		// Say so when a rejected path did better than what is left, or the
+		// verdict reads as if the server had simply sent too little.
+		if pathsBestVerdict(a.toPaths(p256Chains)) > res.Verdict {
+			res.Findings = append(res.Findings, dedupeFindings(p256Rejected)...)
+		}
+		res.Findings = append(res.Findings, a.p256Upcoming(store, res.Paths)...)
 		res.Findings = append(res.Findings, a.servedInvalid()...)
 		res.Findings = append(res.Findings, a.distrustApprox(store, res.Paths)...)
 		return res
 	}
-	if len(distrusted) > 0 {
+	if distrusted = append(distrusted, p256Rejected...); len(distrusted) > 0 {
 		res.Findings = dedupeFindings(distrusted)
 		return res
 	}
@@ -450,6 +487,87 @@ func (a *pathAnalysis) distrustApprox(store PathStore, paths []CertPath) []PathF
 		})
 	}
 	return dedupeFindings(out)
+}
+
+// pathsBestVerdict is the verdict of paths sorted by toPaths.
+func pathsBestVerdict(paths []CertPath) PathVerdict {
+	switch {
+	case len(paths) == 0:
+		return PathFails
+	case paths[0].UsesBundled:
+		return PathNeedsIntermediate
+	default:
+		return PathValidates
+	}
+}
+
+// p256Upcoming warns, ahead of the store's P-256 CA cut-off, when losing the
+// paths with a P-256 CA in them would leave a worse verdict than today's. A
+// P-256 cross-sign next to an equally good path without one costs nothing.
+func (a *pathAnalysis) p256Upcoming(store PathStore, paths []CertPath) []PathFinding {
+	if store.P256CADistrust.IsZero() || !a.now.Before(store.P256CADistrust) {
+		return nil
+	}
+	var remaining []CertPath
+	var cas []*x509.Certificate
+	for _, p := range paths {
+		found := p256CAs(p.Certs)
+		if len(found) == 0 && a.lastsUntil(p, store.P256CADistrust) {
+			remaining = append(remaining, p)
+		}
+		cas = append(cas, found...)
+	}
+	after := pathsBestVerdict(remaining)
+	if after >= pathsBestVerdict(paths) {
+		return nil
+	}
+
+	var then string
+	switch {
+	case after == PathNeedsIntermediate:
+		then = "the only path left then needs an intermediate the server did not send"
+	case a.leaf.NotAfter.Before(store.P256CADistrust):
+		then = fmt.Sprintf("the leaf expires first, on %s, so renew it from a CA without P-256 in its chain",
+			a.leaf.NotAfter.UTC().Format("2006-01-02"))
+	default:
+		then = "replace the certificate before then with one from a CA without P-256 in its chain"
+	}
+	var out []PathFinding
+	for _, c := range cas {
+		out = append(out, p256Finding(c, fmt.Sprintf(
+			"%s has an ECDSA P-256 key, and this store's client rejects any path with a P-256 CA from %s; %s",
+			a.describeCandidate(c), store.P256CADistrust.UTC().Format("2006-01-02"), then)))
+	}
+	return dedupeFindings(out)
+}
+
+// lastsUntil reports whether a path is still there at t as far as its CA
+// certificates go. A leaf that expires before t makes the question moot: the
+// path only has to last as long as the leaf does.
+func (a *pathAnalysis) lastsUntil(p CertPath, t time.Time) bool {
+	if a.leaf.NotAfter.Before(t) {
+		t = a.leaf.NotAfter
+	}
+	return !slices.ContainsFunc(p.Certs, func(c *x509.Certificate) bool { return c.NotAfter.Before(t) })
+}
+
+func p256Finding(c *x509.Certificate, detail string) PathFinding {
+	return PathFinding{Reason: ReasonP256CA, Subject: commonName(c), sha256: sha256Hex(c), Detail: detail}
+}
+
+// p256CAs returns the CA certificates with an ECDSA P-256 key. The first
+// certificate counts too when it is a CA, as in a file of intermediates only.
+func p256CAs(chain []*x509.Certificate) []*x509.Certificate {
+	var out []*x509.Certificate
+	for i, c := range chain {
+		if i == 0 && !c.IsCA {
+			continue
+		}
+		if pub, ok := c.PublicKey.(*ecdsa.PublicKey); ok && pub.Curve == elliptic.P256() {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // servedInvalid flags CA certificates the server sent that are outside their

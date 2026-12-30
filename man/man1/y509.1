@@ -96,7 +96,9 @@ The stores are dated snapshots of curl's CA bundle, Python certifi, Debian
 ca\-certificates, OpenJDK cacerts and the Chrome Root Store, bundled with the
 binary; nothing is fetched. Paths are built with Go's crypto/x509, so a result
 describes a standards path builder with that store's roots, not the client
-itself. Exits
+itself. A chain to a Chrome root with an ECDSA P\-256 CA key in it is reported
+as "P\-256 CA", and fails from 2027\-03\-15, when Chrome starts rejecting it; a
+P\-256 leaf is not affected. Exits
 .B 0
 when every selected store validates the chain as sent.
 .TP

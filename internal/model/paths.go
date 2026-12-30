@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dyokto/y509/internal/textwidth"
 	"github.com/dyokto/y509/internal/truststore"
@@ -23,6 +24,12 @@ const pathsLineWidth = 52
 // that command and hands it the same input, so the two cannot disagree; the
 // command shows the paths themselves.
 func (m Model) handlePathsCommand() Model {
+	return m.handlePathsCommandAt(time.Now())
+}
+
+// handlePathsCommandAt is handlePathsCommand with the verification time given,
+// so a test does not depend on the day it runs.
+func (m Model) handlePathsCommandAt(now time.Time) Model {
 	if failure, ok := m.selectedUnparsed(); ok {
 		return m.alert(unreadableMessage(failure))
 	}
@@ -38,18 +45,9 @@ func (m Model) handlePathsCommand() Model {
 		Intermediates: catalog.Intermediates(),
 		KnownRoots:    catalog.KnownRoots(),
 		DNSName:       m.pathsHost(),
+		CurrentTime:   now,
 	}
-	for _, s := range catalog.Snapshots() {
-		opts.Stores = append(opts.Stores, certificate.PathStore{
-			ID:            s.ID,
-			Name:          s.Name,
-			Version:       s.Version,
-			Date:          s.Date,
-			Roots:         catalog.Roots(s),
-			NotServerAuth: catalog.NotServerAuth(s),
-			DistrustAfter: catalog.DistrustAfter(s),
-		})
-	}
+	opts.Stores = catalog.PathStores(catalog.Snapshots())
 	report, err := certificate.AnalyzePaths(m.pathsInput(), opts)
 	if err != nil {
 		return m.alert(fmt.Sprintf("❌  Could not build paths\n\n%v", err))

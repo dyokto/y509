@@ -14,6 +14,8 @@ y509 validate chain.pem --roots internal-ca.pem
 | self-anchored | 1 | links up, but its root is not trusted (an internal PKI, or a missing root) |
 | broken | 1 | does not link up: expired, bad signature, missing issuer, wrong hostname |
 
+The chain is always checked as a TLS server's. A client, code signing or S/MIME certificate is `broken`, because its extended key usage does not allow serverAuth.
+
 Multiple targets are all checked before exiting; the exit is non-zero if any failed. With `--json`, a single target gives the usual object and several give `{"targets": [...]}`.
 
 ```bash

@@ -234,6 +234,29 @@ func TestVerifyChain_HostnameMismatch(t *testing.T) {
 }
 
 // TestVerifyChain_EmptyChain checks the degenerate input.
+// TestVerifyChain_ClientCertSaysServerOnly: validate only answers for a TLS
+// server's chain. A client certificate fails, and the report says why that is
+// not a verdict on the certificate.
+func TestVerifyChain_ClientCertSaysServerOnly(t *testing.T) {
+	now := time.Now()
+	root := pathsMint(t, pathsCertOpts{cn: "Root", isCA: true, notBefore: now.Add(-time.Hour), notAfter: now.Add(time.Hour)}, nil)
+	for eku, wantNote := range map[x509.ExtKeyUsage]bool{x509.ExtKeyUsageClientAuth: true, x509.ExtKeyUsageServerAuth: false} {
+		leaf := pathsMint(t, pathsCertOpts{cn: "leaf", eku: []x509.ExtKeyUsage{eku},
+			notBefore: now.Add(-time.Hour), notAfter: now.Add(time.Hour)}, root)
+		got, err := VerifyChain([]*x509.Certificate{leaf.cert},
+			VerifyOptions{SkipSystemRoots: true, ExtraRoots: []*x509.Certificate{root.cert}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (got.Level == TrustBroken) != wantNote {
+			t.Errorf("EKU %v: level %s", eku, got.Level)
+		}
+		if text := FormatVerifyResult(got); strings.Contains(text, "checked as a TLS server's") != wantNote {
+			t.Errorf("EKU %v: note present should be %v:\n%s", eku, wantNote, text)
+		}
+	}
+}
+
 func TestVerifyChain_EmptyChain(t *testing.T) {
 	if _, err := VerifyChain(nil, VerifyOptions{}); err == nil {
 		t.Error("expected an error for an empty chain")

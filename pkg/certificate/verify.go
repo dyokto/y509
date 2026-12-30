@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -89,6 +90,10 @@ type VerifyResult struct {
 // fails, the chain is retried with the input's own self-signed certificates
 // promoted to anchors, which tells "internally consistent but not trusted"
 // apart from "broken".
+//
+// The question is whether a TLS client would accept the chain from a server, so
+// the extended key usage has to allow serverAuth. A client or code signing
+// chain is TrustBroken, with x509.IncompatibleUsage as the error.
 func VerifyChain(certs []*x509.Certificate, opts VerifyOptions) (*VerifyResult, error) {
 	if len(certs) == 0 {
 		return nil, fmt.Errorf("empty certificate chain")
@@ -284,6 +289,12 @@ func FormatVerifyResult(result *VerifyResult) string {
 		sb.WriteString("❌ Certificate chain is broken.\n")
 		if result.Err != nil {
 			fmt.Fprintf(&sb, "\n%v", result.Err)
+		}
+		var invalid x509.CertificateInvalidError
+		if errors.As(result.Err, &invalid) && invalid.Reason == x509.IncompatibleUsage {
+			sb.WriteString("\n\nThe chain is checked as a TLS server's. A client, code signing or S/MIME\n")
+			sb.WriteString("certificate has no serverAuth in its extended key usage, so it fails here even\n")
+			sb.WriteString("when it is fine for its own purpose.")
 		}
 		return sb.String()
 	}

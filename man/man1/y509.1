@@ -55,7 +55,8 @@ target produces a single object while several produce
 \(em a missing intermediate, a redundant root, certificates sent out of order,
 duplicates and strangers in the bundle \(em because a chain can verify in a
 browser and still be rejected by curl, Go or Java, which do not chase the AIA
-URL to fetch a missing intermediate.
+URL to fetch a missing intermediate. The chain is always checked as a TLS
+server's, so a client, code signing or S/MIME certificate does not verify.
 .TP
 .B export
 Write a certificate to a file. \fIFORMAT\fR is \fBpem\fR, \fBder\fR, \fBcrt\fR

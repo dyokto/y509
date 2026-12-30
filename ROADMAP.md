@@ -104,6 +104,7 @@ Merkle Tree Certificates are experimental. TLS trust anchor identifiers are near
 
 - No TLS scanning. Use `testssl.sh` or `sslyze` for ciphers and protocols.
 - No AIA chasing. It would hide the exact misconfiguration y509 exists to find. Opt-in CRL checks are allowed because they do not repair the chain.
+- No verifying of client, code signing or S/MIME chains. The question is what a TLS client accepts from a server.
 - No issuance: no CA, no key generation, no CSRs.
 - Nothing mutates a remote.
 - No second certificate parser. Read raw ASN.1 only where `crypto/x509` stops: to find the certificates in a container, to read the SAN forms it drops, and to rebuild the TBS for SCT verification.

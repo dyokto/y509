@@ -99,6 +99,7 @@ PKCS#7, PKCS#12 and Kubernetes TLS secrets are detected by content. An existing 
 
 - Test ciphers or protocol versions. It is not a TLS scanner; use [testssl.sh](https://github.com/testssl/testssl.sh) or [sslyze](https://github.com/nabla-c0d3/sslyze) for that.
 - Fetch a missing intermediate from the AIA URL. That would hide the misconfiguration.
+- Verify a client, code signing or S/MIME chain. `validate` and `paths` ask what a TLS client accepts from a server.
 - Issue or change anything: no CA, no key generation, no CSRs, and nothing on a remote is modified.
 
 The full list of non-goals is in [ROADMAP.md](ROADMAP.md#non-goals).

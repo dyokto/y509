@@ -254,9 +254,11 @@ func sortChain(certs []*x509.Certificate, prefer func(*x509.Certificate) bool) (
 // It no longer assumes the certs are sorted.
 func ValidateChainLinks(certs []*Info) {
 	// Create a map of subjects for quick parent lookup
-	subjectMap := make(map[string]*x509.Certificate)
+	// Several can share a subject: a cross-signed CA, or one with a new key.
+	bySubject := make(map[string][]*x509.Certificate)
 	for _, c := range certs {
-		subjectMap[c.Certificate.Subject.String()] = c.Certificate
+		subject := c.Certificate.Subject.String()
+		bySubject[subject] = append(bySubject[subject], c.Certificate)
 	}
 
 	for _, certInfo := range certs {
@@ -280,7 +282,7 @@ func ValidateChainLinks(certs []*Info) {
 
 		// 2. Check signature link
 		// Is it a self-signed root?
-		if cert.Issuer.String() == cert.Subject.String() {
+		if IsSelfSigned(cert) {
 			if err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature); err != nil {
 				certInfo.ValidationStatus = StatusInvalidSignature
 				certInfo.ValidationError = fmt.Errorf("self-signed certificate has an invalid signature: %w", err)
@@ -290,9 +292,9 @@ func ValidateChainLinks(certs []*Info) {
 		}
 
 		// It's not self-signed, so it must have a parent.
-		parentCert, found := subjectMap[cert.Issuer.String()]
+		parentCert := findIssuer(cert, bySubject[cert.Issuer.String()])
 
-		if !found {
+		if parentCert == nil {
 			// Parent is not in the provided list, it's an orphan.
 			certInfo.ValidationStatus = StatusMismatchedIssuer
 			certInfo.ValidationError = fmt.Errorf("issuer ('%s') not found in provided certificates", cert.Issuer.CommonName)

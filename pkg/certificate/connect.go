@@ -208,7 +208,7 @@ func FetchChain(ctx context.Context, addr string, opts ConnectOptions) (*Connect
 		switch {
 		case len(state.PeerCertificates) > 1:
 			issuer = state.PeerCertificates[1]
-		case leaf.Subject.String() == leaf.Issuer.String():
+		case IsSelfSigned(leaf):
 			// A self-signed leaf is its own issuer. Reporting the signature as
 			// unchecked here would be a claim about the chain when the issuer
 			// is in fact right there.

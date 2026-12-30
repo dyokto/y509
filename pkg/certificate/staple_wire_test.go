@@ -193,6 +193,32 @@ func TestFetchChainVerifiesASelfSignedLeafsStaple(t *testing.T) {
 	}
 }
 
+// TestFetchChainSameNameLeafIsNotItsOwnIssuer: a leaf with its CA's name, sent
+// alone, leaves the staple unchecked. Checking it against the leaf would call a
+// good response forged.
+func TestFetchChainSameNameLeafIsNotItsOwnIssuer(t *testing.T) {
+	ca, caKey := issue(t, "same.test", true, nil, nil)
+	leaf, leafKey := issue(t, "same.test", false, ca, caKey)
+	respDER, err := ocsp.CreateResponse(ca, ca, ocsp.Response{
+		Status:       ocsp.Good,
+		SerialNumber: leaf.SerialNumber,
+		ThisUpdate:   time.Now().Add(-time.Hour),
+		NextUpdate:   time.Now().Add(time.Hour),
+	}, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	addr := staplingServer(t, [][]byte{leaf.Raw}, leafKey, respDER)
+	result, err := FetchChain(context.Background(), addr, ConnectOptions{ServerName: "same.test"})
+	if err != nil {
+		t.Fatalf("FetchChain: %v", err)
+	}
+	if result.Staple == nil || result.Staple.Verified || result.Staple.VerifyErr != nil {
+		t.Errorf("staple = %+v (%v), want it read and left unchecked", result.Staple, result.StapleErr)
+	}
+}
+
 // TestFetchChainWithoutAStaple covers the common case. The absence is recorded
 // as an absence, never as a problem.
 func TestFetchChainWithoutAStaple(t *testing.T) {

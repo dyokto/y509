@@ -753,7 +753,7 @@ func (m Model) renderChainPosition(current *certificate.Info) string {
 		}
 		role := "Intermediate"
 		switch {
-		case cert.Certificate.Issuer.String() == cert.Certificate.Subject.String():
+		case certificate.IsSelfSigned(cert.Certificate):
 			role = "Root"
 		case i == 0:
 			role = "Leaf"

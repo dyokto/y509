@@ -169,3 +169,41 @@ func TestFindingsTabIsReachable(t *testing.T) {
 		t.Errorf("Findings tab selected but its content is not rendered:\n%s", got)
 	}
 }
+
+// TestChainPositionSameNameLeafIsNotRoot: a leaf given its CA's name is still
+// the leaf.
+func TestChainPositionSameNameLeafIsNotRoot(t *testing.T) {
+	_, _, root := testChain(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := func(isCA bool) *x509.Certificate {
+		return &x509.Certificate{
+			SerialNumber: big.NewInt(9), Subject: root.Certificate.Subject,
+			NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+			BasicConstraintsValid: true, IsCA: isCA, KeyUsage: x509.KeyUsageCertSign,
+		}
+	}
+	leafKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mint := func(isCA bool, pub *rsa.PublicKey) *certificate.Info {
+		der, err := x509.CreateCertificate(rand.Reader, tmpl(isCA), tmpl(true), pub, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &certificate.Info{Certificate: cert}
+	}
+
+	m := *NewModel([]*certificate.Info{mint(false, &leafKey.PublicKey), mint(true, &key.PublicKey)}, loadTestConfig(t))
+	out := m.renderChainPosition(m.allCertificates[0])
+	if strings.Count(out, "Leaf") != 1 {
+		t.Errorf("want the leaf labelled Leaf:\n%s", out)
+	}
+}

@@ -289,3 +289,42 @@ func TestValidateChainLinksAcceptsASelfSignedRoot(t *testing.T) {
 			certs[0].ValidationStatus, certs[0].ValidationError)
 	}
 }
+
+// TestValidateChainLinksSharedName: a certificate with its CA's name is judged
+// against that CA, and a leaf against whichever same-named CA signed it.
+func TestValidateChainLinksSharedName(t *testing.T) {
+	oldRoot, oldKey := issue(t, "Same", true, nil, nil)
+	link, linkKey := issue(t, "Same", true, oldRoot, oldKey)
+	leaf, _ := issue(t, "Same", false, link, linkKey)
+
+	for _, order := range [][]*x509.Certificate{{leaf, link, oldRoot}, {leaf, oldRoot, link}} {
+		infos := make([]*Info, len(order))
+		for i, c := range order {
+			infos[i] = &Info{Certificate: c}
+		}
+		ValidateChainLinks(infos)
+		for i, info := range infos {
+			if info.ValidationStatus != StatusGood {
+				t.Errorf("certificate %d: status %v (%v), want good", i, info.ValidationStatus, info.ValidationError)
+			}
+		}
+	}
+
+	alone := []*Info{{Certificate: leaf}}
+	ValidateChainLinks(alone)
+	if alone[0].ValidationStatus != StatusMismatchedIssuer {
+		t.Errorf("leaf alone: status %v (%v), want its issuer not found", alone[0].ValidationStatus, alone[0].ValidationError)
+	}
+}
+
+// TestJSONSelfSignedNeedsTheSignature: chain[].selfSigned is not just matching
+// names.
+func TestJSONSelfSignedNeedsTheSignature(t *testing.T) {
+	ca, caKey := issue(t, "Same", true, nil, nil)
+	leaf, _ := issue(t, "Same", false, ca, caKey)
+	report := NewJSONReport("", AnalyzeChain([]*x509.Certificate{leaf, ca}), nil)
+	if report.Chain[0].SelfSigned || !report.Chain[1].SelfSigned {
+		t.Errorf("selfSigned = %v, %v, want false for the leaf and true for its CA",
+			report.Chain[0].SelfSigned, report.Chain[1].SelfSigned)
+	}
+}

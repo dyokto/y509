@@ -28,6 +28,10 @@ terminates at a root which is not trusted -- an internal PKI, or a bundle that
 is simply missing its root -- is reported as self-anchored rather than valid,
 and exits non-zero. Pass --roots to supply your own trust anchors.
 
+The question is whether a TLS client would accept the chain from a server. A
+client, code signing or S/MIME certificate is reported as broken, because its
+extended key usage does not allow serverAuth.
+
 Several targets can be given at once, each a file or a live server. They are
 all checked before anything exits, so one unreachable host does not hide the
 rest, and the status is non-zero if any of them failed.

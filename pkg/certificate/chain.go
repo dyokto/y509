@@ -268,6 +268,11 @@ func chainTerminus(sorted []*x509.Certificate) *x509.Certificate {
 // Unlike isGenuinelySelfSigned, it gives a signature Go cannot check (SLH-DSA,
 // MD5) the benefit of the doubt. Otherwise every such root would be taken for a
 // certificate with a missing issuer.
+//
+// A root with a corrupted signature is not self-signed by this test, and gets
+// no finding of its own: it looks the same as a CA's new key certified by its
+// old one under the same name, which is a normal thing to send. A chain that
+// depends on a corrupted root does not verify.
 func looksSelfSigned(cert *x509.Certificate) bool {
 	if cert.Issuer.String() != cert.Subject.String() {
 		return false

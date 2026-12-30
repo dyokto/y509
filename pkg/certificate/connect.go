@@ -204,16 +204,7 @@ func FetchChain(ctx context.Context, addr string, opts ConnectOptions) (*Connect
 	// omitted the intermediate still gets its staple read, unverified.
 	if result.OCSPStapled {
 		leaf := state.PeerCertificates[0]
-		var issuer *x509.Certificate
-		switch {
-		case len(state.PeerCertificates) > 1:
-			issuer = state.PeerCertificates[1]
-		case IsSelfSigned(leaf):
-			// A self-signed leaf is its own issuer. Reporting the signature as
-			// unchecked here would be a claim about the chain when the issuer
-			// is in fact right there.
-			issuer = leaf
-		}
+		issuer := stapleIssuer(leaf, state.PeerCertificates[1:])
 		staple, err := ParseStaple(state.OCSPResponse, leaf, issuer)
 		if err != nil {
 			logger.Warn("stapled OCSP response could not be read", zap.Error(err))
@@ -224,6 +215,22 @@ func FetchChain(ctx context.Context, addr string, opts ConnectOptions) (*Connect
 	}
 
 	return result, nil
+}
+
+// stapleIssuer returns the certificate that issued leaf, or nil when the server
+// did not send it. The next certificate sent is not always the issuer, and
+// checking a good staple against the wrong one would call it forged.
+func stapleIssuer(leaf *x509.Certificate, rest []*x509.Certificate) *x509.Certificate {
+	if IsSelfSigned(leaf) {
+		return leaf
+	}
+	var named []*x509.Certificate
+	for _, c := range rest {
+		if c.Subject.String() == leaf.Issuer.String() {
+			named = append(named, c)
+		}
+	}
+	return findIssuer(leaf, named)
 }
 
 // normalizeAddress turns the many ways a user names a server into a host:port

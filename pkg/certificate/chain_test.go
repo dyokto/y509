@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"crypto/x509"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -368,6 +369,50 @@ func TestAnalyzeChain_CrossSignedSameSubjectTerminus(t *testing.T) {
 	if hasProblem(report, ProblemMissingIssuer) {
 		t.Errorf("the intermediate is a CA, so no missing issuer should be reported; findings: %v",
 			problemNames(report))
+	}
+}
+
+// TestAnalyzeChain_SameNameIsNotSelfSigned: a leaf given its CA's name looks
+// self-signed by name only. It is not a redundant root, and its issuer is
+// missing when it was not sent.
+func TestAnalyzeChain_SameNameIsNotSelfSigned(t *testing.T) {
+	ca, caKey := issue(t, "same.example.com", true, nil, nil)
+	leaf, _ := issue(t, "same.example.com", false, ca, caKey)
+	stranger, _ := issue(t, "Stranger", true, nil, nil)
+
+	alone := AnalyzeChain([]*x509.Certificate{leaf})
+	if got := problemNames(alone); !slices.Equal(got, []string{"missing issuer"}) {
+		t.Errorf("leaf alone: %v, want only its missing issuer", got)
+	}
+
+	masked := AnalyzeChain([]*x509.Certificate{leaf, stranger})
+	if !hasProblem(masked, ProblemMissingIssuer) {
+		t.Errorf("missing issuer masked by the matching names: %v", problemNames(masked))
+	}
+	for _, f := range masked.Findings {
+		if f.Problem == ProblemRedundantRoot && f.Subject == "same.example.com" {
+			t.Errorf("the leaf was called a redundant root: %+v", f)
+		}
+	}
+
+	// With the CA sent, the CA is the one redundant root and nothing is missing.
+	whole := AnalyzeChain([]*x509.Certificate{leaf, ca})
+	if got := problemNames(whole); !slices.Equal(got, []string{"redundant root"}) {
+		t.Errorf("leaf and CA: %v, want one redundant root", got)
+	}
+}
+
+// TestAnalyzeChain_UncheckableSelfSignature: a self-signature Go cannot check
+// is taken at its word, so an SLH-DSA or MD5 certificate is not reported as
+// missing an issuer.
+func TestAnalyzeChain_UncheckableSelfSignature(t *testing.T) {
+	cert, _ := issue(t, "self.example.com", false, nil, nil)
+	for _, alg := range []x509.SignatureAlgorithm{x509.UnknownSignatureAlgorithm, x509.MD5WithRSA} {
+		c := *cert
+		c.SignatureAlgorithm = alg
+		if r := AnalyzeChain([]*x509.Certificate{&c}); !r.OK() {
+			t.Errorf("%v: %v", alg, problemNames(r))
+		}
 	}
 }
 

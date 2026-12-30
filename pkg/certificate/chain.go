@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -143,7 +144,7 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 		// of a chain. On its own it is the leaf -- a self-signed server
 		// certificate the client has to receive to connect -- and flagging it
 		// would be a false positive.
-		if cert.Issuer.String() == cert.Subject.String() && distinct > 1 {
+		if looksSelfSigned(cert) && distinct > 1 {
 			report.Findings = append(report.Findings, ChainFinding{
 				Problem: ProblemRedundantRoot,
 				Subject: displayName(cert),
@@ -239,18 +240,37 @@ func chainTerminus(sorted []*x509.Certificate) *x509.Certificate {
 		}
 		visited[fingerprint] = true
 
-		if current.Issuer.String() == current.Subject.String() {
+		if looksSelfSigned(current) {
 			// Self-signed: the chain ends here, and it is already reported as a
 			// redundant root.
 			return nil
 		}
 
-		parent := findIssuer(current, bySubject[current.Issuer.String()])
+		// A certificate that only copies its subject into its issuer is listed
+		// under its own issuer name, and it did not issue itself.
+		candidates := slices.DeleteFunc(slices.Clone(bySubject[current.Issuer.String()]), current.Equal)
+		parent := findIssuer(current, candidates)
 		if parent == nil {
 			return current
 		}
 		current = parent
 	}
+}
+
+// looksSelfSigned reports a certificate whose issuer is its subject and whose
+// signature does not say otherwise. Matching names are not enough: a leaf given
+// its CA's name was still issued by that CA, and has to be followed to it.
+//
+// Unlike isGenuinelySelfSigned, it gives a signature Go cannot check (SLH-DSA,
+// MD5) the benefit of the doubt. Otherwise every such root would be taken for a
+// certificate with a missing issuer.
+func looksSelfSigned(cert *x509.Certificate) bool {
+	if cert.Issuer.String() != cert.Subject.String() {
+		return false
+	}
+	err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature)
+	var insecure x509.InsecureAlgorithmError
+	return err == nil || errors.Is(err, x509.ErrUnsupportedAlgorithm) || errors.As(err, &insecure)
 }
 
 // findIssuer picks, from the certificates whose subject matches the child's

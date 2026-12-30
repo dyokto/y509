@@ -3,6 +3,7 @@ package model
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/dyokto/y509/internal/textwidth"
@@ -329,9 +330,9 @@ func TestHandlePathsCommandNotesUnreadableBlocks(t *testing.T) {
 	}
 }
 
-// TestHandlePathsCommandReportsAP256CA: the popup has no --at, so the input is
-// the CA certificates of a real chain, which outlive its leaf. The finding is a
-// warning or a failure depending on today's date; it is named either way.
+// TestHandlePathsCommandReportsAP256CA: only the Chrome store names the P-256
+// CA, as a warning before its cut-off and as the failure from it on. The leaf
+// is left out of the frozen sample because it expires before the cut-off.
 func TestHandlePathsCommandReportsAP256CA(t *testing.T) {
 	certs, err := certificate.LoadCertificates("../../testdata/paths/example.com-p256-ca.pem")
 	if err != nil {
@@ -339,9 +340,18 @@ func TestHandlePathsCommandReportsAP256CA(t *testing.T) {
 	}
 	m := *NewModel(certs[1:], loadTestConfig(t))
 	m.SetDimensions(100, 30)
-	for _, line := range strings.Split(m.handlePathsCommand().popupMessage, "\n") {
-		if strings.Contains(line, "chrome-") != strings.Contains(line, "P-256 CA") {
-			t.Errorf("only the Chrome store should name the P-256 CA: %q", line)
+	for at, want := range map[time.Time]string{
+		time.Date(2026, time.December, 30, 0, 0, 0, 0, time.UTC): "validates, P-256 CA",
+		time.Date(2027, time.March, 15, 0, 0, 0, 0, time.UTC):    "❌ chrome-",
+	} {
+		got := m.handlePathsCommandAt(at).popupMessage
+		if !strings.Contains(got, want) {
+			t.Errorf("at %s: popup lacks %q:\n%s", at, want, got)
+		}
+		for _, line := range strings.Split(got, "\n") {
+			if strings.Contains(line, "chrome-") != strings.Contains(line, "P-256 CA") {
+				t.Errorf("at %s: only the Chrome store should name the P-256 CA: %q", at, line)
+			}
 		}
 	}
 }

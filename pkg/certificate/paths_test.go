@@ -746,7 +746,7 @@ func TestPathVerdictAndReasonStrings(t *testing.T) {
 		}
 	}
 	seen := map[string]bool{}
-	for r := ReasonRootAbsent; r <= ReasonOther; r++ {
+	for r := ReasonRootAbsent; r <= ReasonP256CA; r++ {
 		s := r.String()
 		if s == "" || seen[s] {
 			t.Errorf("reason %d: empty or duplicate name %q", r, s)

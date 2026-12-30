@@ -105,13 +105,13 @@ const (
 	// backdated leaf passes here and fails there. It makes a pass fragile,
 	// it does not fail one.
 	ReasonDistrustDateApprox
+	// ReasonOther is a verification error none of the others covers.
+	ReasonOther
 	// ReasonP256CA means the path runs through a CA certificate, the anchor
 	// included, with an ECDSA P-256 key, which this store's client rejects
 	// from a set date. Before that date it makes a pass fragile; from it on,
 	// the path fails. A P-256 leaf is not affected.
 	ReasonP256CA
-	// ReasonOther is a verification error none of the above covers.
-	ReasonOther
 )
 
 // String names the reason, the same words the JSON uses.

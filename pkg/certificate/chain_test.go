@@ -430,11 +430,25 @@ func TestAnalyzeChain_KeyRollover(t *testing.T) {
 // missing an issuer.
 func TestAnalyzeChain_UncheckableSelfSignature(t *testing.T) {
 	cert, _ := issue(t, "self.example.com", false, nil, nil)
+
+	// A signature that does verify outweighs odd key identifiers.
+	odd := *cert
+	odd.SubjectKeyId, odd.AuthorityKeyId = []byte{1}, []byte{2}
+	if r := AnalyzeChain([]*x509.Certificate{&odd}); !r.OK() {
+		t.Errorf("self-signed with differing key identifiers: %v", problemNames(r))
+	}
+
 	for _, alg := range []x509.SignatureAlgorithm{x509.UnknownSignatureAlgorithm, x509.MD5WithRSA} {
 		c := *cert
 		c.SignatureAlgorithm = alg
 		if r := AnalyzeChain([]*x509.Certificate{&c}); !r.OK() {
 			t.Errorf("%v: %v", alg, problemNames(r))
+		}
+
+		// The key identifiers say another key signed it.
+		c.SubjectKeyId, c.AuthorityKeyId = []byte{1}, []byte{2}
+		if r := AnalyzeChain([]*x509.Certificate{&c}); !hasProblem(r, ProblemMissingIssuer) {
+			t.Errorf("%v, other signer: %v, want its missing issuer", alg, problemNames(r))
 		}
 	}
 }
@@ -477,6 +491,10 @@ func TestSortChain_CrossSignedParent(t *testing.T) {
 			report := AnalyzeChain(certs)
 			if len(report.Sorted) != len(certs) || !report.Sorted[0].Equal(leaf.cert) || !report.Sorted[1].Equal(tt.want.cert) {
 				t.Errorf("sorted chain does not go from the leaf to the expected issuer")
+			}
+			// The exported function does not read the clock.
+			if sorted, err := SortChain(certs); err != nil || !sorted[1].Equal(certs[1]) {
+				t.Errorf("SortChain should follow the first issuer sent (err %v)", err)
 			}
 			if hasProblem(report, ProblemOutOfOrder) {
 				t.Errorf("a leaf-first chain was called out of order")

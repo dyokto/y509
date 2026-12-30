@@ -233,7 +233,6 @@ func TestVerifyChain_HostnameMismatch(t *testing.T) {
 	}
 }
 
-// TestVerifyChain_EmptyChain checks the degenerate input.
 // TestVerifyChain_ClientCertSaysServerOnly: validate only answers for a TLS
 // server's chain. A client certificate fails, and the report says why that is
 // not a verdict on the certificate.
@@ -257,6 +256,7 @@ func TestVerifyChain_ClientCertSaysServerOnly(t *testing.T) {
 	}
 }
 
+// TestVerifyChain_EmptyChain checks the degenerate input.
 func TestVerifyChain_EmptyChain(t *testing.T) {
 	if _, err := VerifyChain(nil, VerifyOptions{}); err == nil {
 		t.Error("expected an error for an empty chain")

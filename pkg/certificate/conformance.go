@@ -147,7 +147,9 @@ func lacksSAN(cert *x509.Certificate) bool {
 	if len(cert.DNSNames) > 0 || len(cert.IPAddresses) > 0 || len(cert.URIs) > 0 {
 		return false
 	}
-	if len(cert.ExtKeyUsage) == 0 {
+	// An EKU Go has no name for, such as document signing, is only in
+	// UnknownExtKeyUsage. The certificate still has an EKU, without serverAuth.
+	if len(cert.ExtKeyUsage) == 0 && len(cert.UnknownExtKeyUsage) == 0 {
 		return true
 	}
 	for _, usage := range cert.ExtKeyUsage {

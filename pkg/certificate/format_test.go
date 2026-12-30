@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
 	"math/big"
 	"strings"
@@ -344,6 +345,32 @@ func TestValidateChainLinksUncheckable(t *testing.T) {
 	}
 	if infos[1].ValidationStatus != StatusGood {
 		t.Errorf("root: status %v (%v), want good", infos[1].ValidationStatus, infos[1].ValidationError)
+	}
+}
+
+// TestValidateChainLinksSmallKeyParent: Go checks no signature from a key this
+// small, but a parent that may not sign certificates is still wrong.
+func TestValidateChainLinksSmallKeyParent(t *testing.T) {
+	block, _ := pem.Decode([]byte(rsa512SelfSigned))
+	for usage, want := range map[x509.KeyUsage]ValidationStatus{
+		x509.KeyUsageCertSign:         StatusWarning,
+		x509.KeyUsageDigitalSignature: StatusInvalidSignature,
+	} {
+		parent, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parent.BasicConstraintsValid, parent.IsCA, parent.KeyUsage = true, true, usage
+
+		signer, signerKey := issue(t, parent.Subject.CommonName, true, nil, nil)
+		child, _ := issue(t, "child.test", false, signer, signerKey)
+		child.SignatureAlgorithm = x509.SHA256WithRSA
+
+		infos := []*Info{{Certificate: child}, {Certificate: parent}}
+		ValidateChainLinks(infos)
+		if infos[0].ValidationStatus != want {
+			t.Errorf("key usage %v: status %v (%v), want %v", usage, infos[0].ValidationStatus, infos[0].ValidationError, want)
+		}
 	}
 }
 

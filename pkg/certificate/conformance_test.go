@@ -1,7 +1,9 @@
 package certificate
 
 import (
+	"crypto/dsa" //nolint:staticcheck // the fixture is a key clients reject
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -68,6 +70,9 @@ func TestConformanceFindings(t *testing.T) {
 		// A weak root key still fails: the key is what a forger attacks.
 		{"rsa 1024 root", func(c *x509.Certificate) { c.PublicKey = rsaKey(1024); c.Issuer = c.Subject; c.IsCA = true }, ProblemWeakKey},
 		{"ecdsa key", func(c *x509.Certificate) { c.PublicKey = &ecdsa.PublicKey{} }, ""},
+		{"p-224", func(c *x509.Certificate) { c.PublicKey = &ecdsa.PublicKey{Curve: elliptic.P224()} }, ProblemWeakKey},
+		{"p-256", func(c *x509.Certificate) { c.PublicKey = &ecdsa.PublicKey{Curve: elliptic.P256()} }, ""},
+		{"dsa", func(c *x509.Certificate) { c.PublicKey = &dsa.PublicKey{} }, ProblemWeakKey},
 		{"cn only", func(c *x509.Certificate) { c.DNSNames = nil }, ProblemNoSAN},
 		{"cn only, no eku", func(c *x509.Certificate) { c.DNSNames = nil; c.ExtKeyUsage = nil }, ProblemNoSAN},
 		{"ip san", func(c *x509.Certificate) { c.DNSNames = nil; c.IPAddresses = []net.IP{net.ParseIP("192.0.2.1")} }, ""},

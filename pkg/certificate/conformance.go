@@ -174,8 +174,8 @@ func lacksSAN(cert *x509.Certificate) bool {
 	if len(cert.DNSNames) > 0 || len(cert.IPAddresses) > 0 || len(cert.URIs) > 0 {
 		return false
 	}
-	// Including an EKU Go has no name for, such as document signing, which is
-	// only in UnknownExtKeyUsage.
+	// A certificate for something else, document signing included, is not matched
+	// against a host name.
 	return allowsServerAuth(cert)
 }
 

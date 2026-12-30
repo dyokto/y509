@@ -532,7 +532,7 @@ type JSONCertificate struct {
 	CAIssuers             []string `json:"caIssuers,omitempty"`
 	OCSPServers           []string `json:"ocspServers,omitempty"`
 	CRLDistributionPoints []string `json:"crlDistributionPoints,omitempty"`
-	// SelfSigned reports whether the subject and issuer match.
+	// SelfSigned is IsSelfSigned: matching names alone do not make it true.
 	SelfSigned bool `json:"selfSigned"`
 	// DNSNames and IPAddresses are the subject alternative names, which is what
 	// hostname coverage is actually checked against.
@@ -645,7 +645,7 @@ func newJSONCertificate(index int, cert *x509.Certificate, now time.Time) JSONCe
 		ValidityDays:          ValidityPeriodDays(cert),
 		ExceedsCABMaxLifetime: ExceedsCABMaxLifetime(cert),
 		IsCA:                  cert.IsCA,
-		SelfSigned:            cert.Subject.String() == cert.Issuer.String(),
+		SelfSigned:            IsSelfSigned(cert),
 		DNSNames:              cert.DNSNames,
 		KeyAlgorithm:          PublicKeyAlgorithmName(cert),
 		SignatureAlgorithm:    SignatureAlgorithmName(cert),

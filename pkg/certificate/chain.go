@@ -149,7 +149,7 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 		// of a chain. On its own it is the leaf -- a self-signed server
 		// certificate the client has to receive to connect -- and flagging it
 		// would be a false positive.
-		if looksSelfSigned(cert) && distinct > 1 {
+		if IsSelfSigned(cert) && distinct > 1 {
 			detail := "a self-signed root was included; clients ignore it and " +
 				"trust their own copy, so it only adds bytes to every handshake"
 			if selfSignatureBroken(cert) {
@@ -253,19 +253,13 @@ func chainTerminus(sorted []*x509.Certificate) *x509.Certificate {
 		}
 		visited[fingerprint] = true
 
-		if looksSelfSigned(current) {
+		if IsSelfSigned(current) {
 			// Self-signed: the chain ends here, and it is already reported as a
 			// redundant root.
 			return nil
 		}
 
-		// A certificate that only copies its subject into its issuer is listed
-		// under its own issuer name, and it did not issue itself. Nor did
-		// another leaf of the same name.
-		candidates := slices.DeleteFunc(slices.Clone(bySubject[current.Issuer.String()]), func(c *x509.Certificate) bool {
-			return c.Equal(current) || (c.BasicConstraintsValid && !c.IsCA)
-		})
-		parent := findIssuer(current, candidates)
+		parent := findIssuer(current, bySubject[current.Issuer.String()])
 		if parent == nil {
 			return current
 		}
@@ -273,7 +267,7 @@ func chainTerminus(sorted []*x509.Certificate) *x509.Certificate {
 	}
 }
 
-// looksSelfSigned reports a certificate that is, or claims to be, signed by its
+// IsSelfSigned reports a certificate that is, or claims to be, signed by its
 // own key. Matching names are not enough: a leaf given its CA's name was still
 // issued by that CA, and has to be followed to it.
 //
@@ -283,7 +277,7 @@ func chainTerminus(sorted []*x509.Certificate) *x509.Certificate {
 // for a certificate with a missing issuer. A signature Go can check and that
 // fails does not: a CA's new key certified by its old one under the same name
 // looks just like that, and is a normal thing to send.
-func looksSelfSigned(cert *x509.Certificate) bool {
+func IsSelfSigned(cert *x509.Certificate) bool {
 	if cert.Issuer.String() != cert.Subject.String() {
 		return false
 	}
@@ -300,7 +294,7 @@ func looksSelfSigned(cert *x509.Certificate) bool {
 // selfSignatureBroken reports a certificate that claims its own key signed it,
 // with a signature that says otherwise.
 func selfSignatureBroken(cert *x509.Certificate) bool {
-	if !looksSelfSigned(cert) {
+	if !IsSelfSigned(cert) {
 		return false
 	}
 	err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature)
@@ -323,7 +317,13 @@ func uncheckable(cert *x509.Certificate, err error) bool {
 // would follow the wrong link through a cross-signed CA; the signature is the
 // real relationship. It falls back to the first name match so a bundle whose
 // signatures do not verify still terminates rather than looping.
+//
+// A certificate with matching names is among its own candidates, and it did not
+// issue itself. Nor did another leaf of the same name.
 func findIssuer(child *x509.Certificate, candidates []*x509.Certificate) *x509.Certificate {
+	candidates = slices.DeleteFunc(slices.Clone(candidates), func(c *x509.Certificate) bool {
+		return c.Equal(child) || (c.BasicConstraintsValid && !c.IsCA)
+	})
 	if len(candidates) == 0 {
 		return nil
 	}

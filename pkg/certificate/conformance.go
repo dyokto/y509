@@ -126,9 +126,9 @@ func ConformanceFindings(certs []*x509.Certificate) []ConformanceFinding {
 // CA/Browser Forum Baseline Requirements section 6.1.5 allows RSA from 2048
 // bits and ECDSA on P-256, P-384 or P-521, and TLS 1.3 (RFC 8446 section
 // 4.2.3) has no signature scheme for anything else here. Go still accepts P-224
-// over TLS 1.2, so a chain can verify and carry this finding. P-224 is the one smaller curve that
-// gets here: Go does not parse a certificate on P-192, so that one is listed
-// as unparsed.
+// over TLS 1.2, so a chain can verify and carry this finding. P-224 is the one
+// smaller curve that gets here: Go does not parse a certificate on P-192, so
+// that one is listed as unparsed.
 func weakKey(key any) string {
 	switch pub := key.(type) {
 	case *rsa.PublicKey:

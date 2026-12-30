@@ -150,11 +150,8 @@ func (m Model) applyFilter() Model {
 					match = true
 				}
 			case "self-signed":
-				if certInfo.Certificate.Issuer.String() == certInfo.Certificate.Subject.String() {
-					// Verify that the certificate is actually self-signed.
-					if err := certInfo.Certificate.CheckSignature(certInfo.Certificate.SignatureAlgorithm, certInfo.Certificate.RawTBSCertificate, certInfo.Certificate.Signature); err == nil {
-						match = true
-					}
+				if certificate.IsSelfSigned(certInfo.Certificate) {
+					match = true
 				}
 			}
 		}

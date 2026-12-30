@@ -328,3 +328,41 @@ func TestJSONSelfSignedNeedsTheSignature(t *testing.T) {
 			report.Chain[0].SelfSigned, report.Chain[1].SelfSigned)
 	}
 }
+
+// TestValidateChainLinksUncheckable: a signature Go refuses to check is not
+// reported as a wrong one.
+func TestValidateChainLinksUncheckable(t *testing.T) {
+	root, rootKey := issue(t, "Old Root", true, nil, nil)
+	child, _ := issue(t, "old.test", false, root, rootKey)
+	root.SignatureAlgorithm = x509.MD5WithRSA
+	child.SignatureAlgorithm = x509.MD5WithRSA
+
+	infos := []*Info{{Certificate: child}, {Certificate: root}}
+	ValidateChainLinks(infos)
+	if infos[0].ValidationStatus != StatusWarning {
+		t.Errorf("child: status %v (%v), want a warning", infos[0].ValidationStatus, infos[0].ValidationError)
+	}
+	if infos[1].ValidationStatus != StatusGood {
+		t.Errorf("root: status %v (%v), want good", infos[1].ValidationStatus, infos[1].ValidationError)
+	}
+}
+
+// TestValidateChainLinksIssuerNotCA: an issuer that is there but is not a CA is
+// not called missing.
+func TestValidateChainLinksIssuerNotCA(t *testing.T) {
+	signer, signerKey := issue(t, "Not A CA", false, nil, nil)
+	child, _ := issue(t, "child.test", false, signer, signerKey)
+	other, _ := issue(t, "Not A CA", false, nil, nil)
+
+	infos := []*Info{{Certificate: child}, {Certificate: signer}}
+	ValidateChainLinks(infos)
+	if err := infos[0].ValidationError; infos[0].ValidationStatus != StatusInvalidSignature || err == nil || !strings.Contains(err.Error(), "is not a CA") {
+		t.Errorf("status %v (%v), want the issuer reported as not a CA", infos[0].ValidationStatus, err)
+	}
+
+	infos = []*Info{{Certificate: child}, {Certificate: other}}
+	ValidateChainLinks(infos)
+	if infos[0].ValidationStatus != StatusMismatchedIssuer {
+		t.Errorf("status %v (%v), want the issuer not found", infos[0].ValidationStatus, infos[0].ValidationError)
+	}
+}

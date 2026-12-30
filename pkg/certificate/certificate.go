@@ -283,7 +283,7 @@ func ValidateChainLinks(certs []*Info) {
 		// 2. Check signature link
 		// Is it a self-signed root?
 		if IsSelfSigned(cert) {
-			if err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature); err != nil {
+			if err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature); err != nil && !uncheckable(cert, err) {
 				certInfo.ValidationStatus = StatusInvalidSignature
 				certInfo.ValidationError = fmt.Errorf("self-signed certificate has an invalid signature: %w", err)
 			}
@@ -295,6 +295,11 @@ func ValidateChainLinks(certs []*Info) {
 		parentCert := findIssuer(cert, bySubject[cert.Issuer.String()])
 
 		if parentCert == nil {
+			if signer := nonCASigner(cert, bySubject[cert.Issuer.String()]); signer != nil {
+				certInfo.ValidationStatus = StatusInvalidSignature
+				certInfo.ValidationError = fmt.Errorf("issuer ('%s') is not a CA", signer.Subject.CommonName)
+				continue
+			}
 			// Parent is not in the provided list, it's an orphan.
 			certInfo.ValidationStatus = StatusMismatchedIssuer
 			certInfo.ValidationError = fmt.Errorf("issuer ('%s') not found in provided certificates", cert.Issuer.CommonName)
@@ -302,11 +307,26 @@ func ValidateChainLinks(certs []*Info) {
 		}
 
 		// Parent is found, check the signature.
-		if err := cert.CheckSignatureFrom(parentCert); err != nil {
+		if err := cert.CheckSignatureFrom(parentCert); uncheckable(parentCert, err) {
+			certInfo.ValidationStatus = StatusWarning
+			certInfo.ValidationError = fmt.Errorf("signature from parent '%s' cannot be checked: %w", parentCert.Subject.CommonName, err)
+		} else if err != nil {
 			certInfo.ValidationStatus = StatusInvalidSignature
 			certInfo.ValidationError = fmt.Errorf("invalid signature from parent '%s': %w", parentCert.Subject.CommonName, err)
 		}
 	}
+}
+
+// nonCASigner returns the certificate among candidates whose key signed child
+// although it is not a CA, which findIssuer passes over.
+func nonCASigner(child *x509.Certificate, candidates []*x509.Certificate) *x509.Certificate {
+	for _, c := range candidates {
+		if c.BasicConstraintsValid && !c.IsCA && !c.Equal(child) &&
+			c.CheckSignature(child.SignatureAlgorithm, child.RawTBSCertificate, child.Signature) == nil {
+			return c
+		}
+	}
+	return nil
 }
 
 // ExportCertificate exports a certificate to a file

@@ -71,6 +71,7 @@ y509 validate example.com:443 --json | jq .
 - `advisories` are notes on missing pointers, judged without verifying anything. They have no `ok` and fail no gate. Present for files too.
   - `problem` is `no AIA` (no CA Issuers URL) or `no CRL pointer` (neither a CRL distribution point nor an OCSP URL, on a certificate that is not short-lived). A missing OCSP URL alone is never reported. Self-signed certificates are skipped.
 - `policy` is present only with `--policy`, as `{name, ok, findings}`. `problem` is `unapproved signature` or `unapproved key`.
+- `chain[].selfSigned` is true when the certificate's own key signed it. Matching subject and issuer names are not enough. When the names match but the signature does not verify, the key identifiers decide. Without them, it is true only if Go does not support checking that signature.
 - `chain[].noExpiry` is true for the RFC 5280 `9999-12-31` sentinel, a certificate with no well-defined expiration. `daysUntilExpiry` and `validityDays` still carry the real arithmetic, so read `noExpiry` before printing them.
 - `chain[].scts` lists the embedded SCTs as `{logId, log, operator, logState, timestamp}`, with logs named from a bundled copy of Google's CT log list (`make ct-logs` refreshes it). Nothing is verified or fetched. `log`, `operator` and `logState` are absent for a log the list does not know. If the list is damaged, `sctError` says why and `scts` keeps what was read before the damage.
 - `chain[].extensions` lists every extension as `{oid, name, critical}`. `name` is absent for one y509 does not know.

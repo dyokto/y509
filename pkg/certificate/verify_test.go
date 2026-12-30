@@ -250,8 +250,47 @@ func TestVerifyChain_ClientCertSaysServerOnly(t *testing.T) {
 		if (got.Level == TrustBroken) != wantNote {
 			t.Errorf("EKU %v: level %s", eku, got.Level)
 		}
-		if text := FormatVerifyResult(got); strings.Contains(text, "checked as a TLS server's") != wantNote {
+		if text := FormatVerifyResult(got); strings.Contains(text, NotServerCertNote) != wantNote {
 			t.Errorf("EKU %v: note present should be %v:\n%s", eku, wantNote, text)
+		}
+	}
+}
+
+// TestVerifyChain_NotServerCertIsAboutTheLeaf: the note follows the leaf's own
+// extended key usage, not the kind of error, which differs by platform and by
+// what else is wrong.
+func TestVerifyChain_NotServerCertIsAboutTheLeaf(t *testing.T) {
+	now := time.Now()
+	from, to := now.Add(-2*time.Hour), now.Add(time.Hour)
+	client, server := []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	root := pathsMint(t, pathsCertOpts{cn: "Root", isCA: true, notBefore: from, notAfter: to}, nil)
+	clientCA := pathsMint(t, pathsCertOpts{cn: "Client CA", isCA: true, eku: client, notBefore: from, notAfter: to}, root)
+
+	for _, tt := range []struct {
+		name   string
+		eku    []x509.ExtKeyUsage
+		parent *pathsCA
+		roots  []*x509.Certificate
+		until  time.Time
+		want   bool
+	}{
+		{"client leaf, root unknown", client, root, nil, to, true},
+		{"client leaf, root in the input only", client, root, nil, to, true},
+		{"expired server leaf", server, root, []*x509.Certificate{root.cert}, now.Add(-time.Hour), false},
+		{"server leaf under a client-only CA", server, clientCA, []*x509.Certificate{root.cert}, to, false},
+	} {
+		leaf := pathsMint(t, pathsCertOpts{cn: "leaf", eku: tt.eku, notBefore: from, notAfter: tt.until}, tt.parent)
+		sent := []*x509.Certificate{leaf.cert, clientCA.cert}
+		if strings.Contains(tt.name, "in the input") {
+			sent = append(sent, root.cert)
+		}
+		got, err := VerifyChain(sent,
+			VerifyOptions{SkipSystemRoots: true, ExtraRoots: tt.roots})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Level != TrustBroken || got.NotServerCert != tt.want {
+			t.Errorf("%s: level %s, NotServerCert %v, want broken and %v", tt.name, got.Level, got.NotServerCert, tt.want)
 		}
 	}
 }

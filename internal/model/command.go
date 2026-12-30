@@ -70,6 +70,9 @@ func (m Model) handleValidateCommand() Model {
 		fmt.Fprintf(&sb, "Subject: %s\n", leaf.Subject.CommonName)
 		fmt.Fprintf(&sb, "Issuer:  %s\n\n", leaf.Issuer.CommonName)
 		fmt.Fprintf(&sb, "%v", result.Err)
+		if result.NotServerCert {
+			sb.WriteString("\n\n" + certificate.NotServerCertNote)
+		}
 	}
 
 	m.popupMessage = sb.String()

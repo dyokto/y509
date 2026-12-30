@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"bytes"
+	"crypto/rsa"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -149,11 +150,16 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 		// certificate the client has to receive to connect -- and flagging it
 		// would be a false positive.
 		if looksSelfSigned(cert) && distinct > 1 {
+			detail := "a self-signed root was included; clients ignore it and " +
+				"trust their own copy, so it only adds bytes to every handshake"
+			if selfSignatureBroken(cert) {
+				detail = "a self-signed root was included and its own signature does not verify, " +
+					"so this copy is damaged or forged; remove it from the chain the server sends"
+			}
 			report.Findings = append(report.Findings, ChainFinding{
 				Problem: ProblemRedundantRoot,
 				Subject: displayName(cert),
-				Detail: "a self-signed root was included; clients ignore it and " +
-					"trust their own copy, so it only adds bytes to every handshake",
+				Detail:  detail,
 			})
 		}
 	}
@@ -204,10 +210,9 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 	// hold the same certificates, and the comparison would report an ordering
 	// problem that is really a sorting failure.
 	//
-	// Sorted prefers a cross-sign that is valid now. A chain that sends an
-	// expired one ahead of it is still leaf-first, so it is also compared with
-	// the order that takes the parents as they came.
-	if sortErr == nil && !sameOrder(certs, sorted) && !leafFirst(certs) {
+	// Sorted is one leaf-first order. Through a cross-signed CA there are
+	// others, such as an expired certificate for it ahead of the valid one.
+	if sortErr == nil && (!sameOrder(certs, sorted) || issuerAhead(certs)) && !leafFirst(certs) {
 		report.Findings = append(report.Findings, ChainFinding{
 			Problem: ProblemOutOfOrder,
 			Subject: displayName(certs[0]),
@@ -255,8 +260,11 @@ func chainTerminus(sorted []*x509.Certificate) *x509.Certificate {
 		}
 
 		// A certificate that only copies its subject into its issuer is listed
-		// under its own issuer name, and it did not issue itself.
-		candidates := slices.DeleteFunc(slices.Clone(bySubject[current.Issuer.String()]), current.Equal)
+		// under its own issuer name, and it did not issue itself. Nor did
+		// another leaf of the same name.
+		candidates := slices.DeleteFunc(slices.Clone(bySubject[current.Issuer.String()]), func(c *x509.Certificate) bool {
+			return c.Equal(current) || (c.BasicConstraintsValid && !c.IsCA)
+		})
 		parent := findIssuer(current, candidates)
 		if parent == nil {
 			return current
@@ -265,19 +273,16 @@ func chainTerminus(sorted []*x509.Certificate) *x509.Certificate {
 	}
 }
 
-// looksSelfSigned reports a certificate whose issuer is its subject and whose
-// signature does not say otherwise. Matching names are not enough: a leaf given
-// its CA's name was still issued by that CA, and has to be followed to it.
+// looksSelfSigned reports a certificate that is, or claims to be, signed by its
+// own key. Matching names are not enough: a leaf given its CA's name was still
+// issued by that CA, and has to be followed to it.
 //
-// Unlike isGenuinelySelfSigned, it gives a signature Go cannot check (SLH-DSA,
-// MD5) the benefit of the doubt. Otherwise every such root would be taken for a
-// certificate with a missing issuer. Key identifiers that differ settle
-// those the other way: the certificate names another key as its signer.
-//
-// A root with a corrupted signature is not self-signed by this test, and gets
-// no finding of its own: it looks the same as a CA's new key certified by its
-// old one under the same name, which is a normal thing to send. A chain that
-// depends on a corrupted root does not verify.
+// When the signature does not settle it, the key identifiers do, if both are
+// there. Without them, a signature Go cannot check (SLH-DSA, MD5, RSA under
+// 1024 bits) gets the benefit of the doubt, or every such root would be taken
+// for a certificate with a missing issuer. A signature Go can check and that
+// fails does not: a CA's new key certified by its old one under the same name
+// looks just like that, and is a normal thing to send.
 func looksSelfSigned(cert *x509.Certificate) bool {
 	if cert.Issuer.String() != cert.Subject.String() {
 		return false
@@ -286,9 +291,28 @@ func looksSelfSigned(cert *x509.Certificate) bool {
 	if err == nil {
 		return true
 	}
-	if len(cert.AuthorityKeyId) > 0 && len(cert.SubjectKeyId) > 0 &&
-		!bytes.Equal(cert.AuthorityKeyId, cert.SubjectKeyId) {
+	if len(cert.AuthorityKeyId) > 0 && len(cert.SubjectKeyId) > 0 {
+		return bytes.Equal(cert.AuthorityKeyId, cert.SubjectKeyId)
+	}
+	return uncheckable(cert, err)
+}
+
+// selfSignatureBroken reports a certificate that claims its own key signed it,
+// with a signature that says otherwise.
+func selfSignatureBroken(cert *x509.Certificate) bool {
+	if !looksSelfSigned(cert) {
 		return false
+	}
+	err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature)
+	return err != nil && !uncheckable(cert, err)
+}
+
+// uncheckable reports whether err from checking cert's signature against its
+// own key means Go refused to check it, rather than that it is wrong.
+func uncheckable(cert *x509.Certificate, err error) bool {
+	// crypto/rsa refuses keys this small with an error it does not export.
+	if pub, ok := cert.PublicKey.(*rsa.PublicKey); ok && pub.N.BitLen() < 1024 {
+		return true
 	}
 	var insecure x509.InsecureAlgorithmError
 	return errors.Is(err, x509.ErrUnsupportedAlgorithm) || errors.As(err, &insecure)
@@ -390,11 +414,39 @@ func reachableFrom(start *x509.Certificate, certs []*x509.Certificate) map[strin
 	return reached
 }
 
-// leafFirst reports whether each certificate comes before its issuer, going by
-// the first issuer sent where a cross-signed CA gives a choice.
+// leafFirst reports whether every certificate after the first issued one sent
+// before it. That holds for any leaf-first order through a cross-signed CA,
+// whichever of its certificates comes first.
 func leafFirst(certs []*x509.Certificate) bool {
-	sorted, err := SortChain(certs)
-	return err == nil && sameOrder(certs, sorted)
+	for i := 1; i < len(certs); i++ {
+		if !issuedAny(certs[i], certs[:i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// issuerAhead reports a certificate sent before a cross-sign it issued for a CA
+// that signed something earlier still, having issued nothing earlier itself.
+// Sorting cannot show this: a cross-sign it did not follow keeps the place it
+// was sent in.
+func issuerAhead(certs []*x509.Certificate) bool {
+	for i := 1; i < len(certs); i++ {
+		before, after := certs[:i], certs[i+1:]
+		if !issuedAny(certs[i], before) && slices.ContainsFunc(after, func(c *x509.Certificate) bool {
+			return issuedAny(certs[i], []*x509.Certificate{c}) && issuedAny(c, before)
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// issuedAny reports whether issuer signed any of certs other than itself.
+func issuedAny(issuer *x509.Certificate, certs []*x509.Certificate) bool {
+	return slices.ContainsFunc(certs, func(c *x509.Certificate) bool {
+		return !c.Equal(issuer) && c.Issuer.String() == issuer.Subject.String() && c.CheckSignatureFrom(issuer) == nil
+	})
 }
 
 // sameOrder reports whether two chains hold the same certificates in the same

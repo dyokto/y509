@@ -2,7 +2,6 @@ package certificate
 
 import (
 	"crypto/x509"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -79,8 +78,27 @@ type VerifyResult struct {
 	// is not proof the root is public: an enterprise can add its own root to
 	// the system store.
 	SystemAnchored bool
+	// NotServerCert reports a leaf whose extended key usage does not allow
+	// serverAuth, on a TrustBroken result. It cannot verify here, whatever else
+	// is or is not wrong with the chain.
+	NotServerCert bool
 	// Chains is every path that verified, anchor last.
 	Chains [][]*x509.Certificate
+}
+
+// NotServerCertNote explains a result with NotServerCert set.
+const NotServerCertNote = "The chain is checked as a TLS server's. This certificate's\n" +
+	"extended key usage does not allow serverAuth, so it fails here\n" +
+	"even if it is fine for its own purpose."
+
+// allowsServerAuth reports whether the certificate's own extended key usage
+// lets it be a TLS server's. No extended key usage allows everything.
+func allowsServerAuth(cert *x509.Certificate) bool {
+	if len(cert.ExtKeyUsage) == 0 && len(cert.UnknownExtKeyUsage) == 0 {
+		return true
+	}
+	return slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageServerAuth) ||
+		slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageAny)
 }
 
 // VerifyChain verifies a chain against real trust anchors.
@@ -93,7 +111,8 @@ type VerifyResult struct {
 //
 // The question is whether a TLS client would accept the chain from a server, so
 // the extended key usage has to allow serverAuth. A client or code signing
-// chain is TrustBroken, with x509.IncompatibleUsage as the error.
+// chain is TrustBroken and sets NotServerCert. The error does not always say so:
+// the macOS verifier only calls such a certificate not standards compliant.
 func VerifyChain(certs []*x509.Certificate, opts VerifyOptions) (*VerifyResult, error) {
 	if len(certs) == 0 {
 		return nil, fmt.Errorf("empty certificate chain")
@@ -140,7 +159,7 @@ func VerifyChain(certs []*x509.Certificate, opts VerifyOptions) (*VerifyResult, 
 	// anchors to find out whether the bundle at least hangs together.
 	selfAnchors := selfSignedFrom(certs)
 	if selfAnchors == nil {
-		return &VerifyResult{Level: TrustBroken, Err: trustErr}, nil
+		return &VerifyResult{Level: TrustBroken, Err: trustErr, NotServerCert: !allowsServerAuth(leaf)}, nil
 	}
 
 	verifyOpts.Roots = selfAnchors
@@ -150,7 +169,7 @@ func VerifyChain(certs []*x509.Certificate, opts VerifyOptions) (*VerifyResult, 
 		// still failed means a structural fault -- expiry, a bad signature, a
 		// name constraint -- and selfErr names it. trustErr would only say
 		// "unknown authority", which is not why this is broken.
-		return &VerifyResult{Level: TrustBroken, Err: selfErr}, nil
+		return &VerifyResult{Level: TrustBroken, Err: selfErr, NotServerCert: !allowsServerAuth(leaf)}, nil
 	}
 
 	return &VerifyResult{Level: TrustSelfAnchored, Anchor: anchorName(chains), Err: trustErr}, nil
@@ -290,11 +309,8 @@ func FormatVerifyResult(result *VerifyResult) string {
 		if result.Err != nil {
 			fmt.Fprintf(&sb, "\n%v", result.Err)
 		}
-		var invalid x509.CertificateInvalidError
-		if errors.As(result.Err, &invalid) && invalid.Reason == x509.IncompatibleUsage {
-			sb.WriteString("\n\nThe chain is checked as a TLS server's. A client, code signing or S/MIME\n")
-			sb.WriteString("certificate has no serverAuth in its extended key usage, so it fails here even\n")
-			sb.WriteString("when it is fine for its own purpose.")
+		if result.NotServerCert {
+			sb.WriteString("\n\n" + NotServerCertNote)
 		}
 		return sb.String()
 	}

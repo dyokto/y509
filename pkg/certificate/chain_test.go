@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"crypto/x509"
+	"encoding/pem"
 	"slices"
 	"strings"
 	"testing"
@@ -386,6 +387,12 @@ func TestAnalyzeChain_SameNameIsNotSelfSigned(t *testing.T) {
 		t.Errorf("leaf alone: %v, want only its missing issuer", got)
 	}
 
+	// Another leaf of the same name did not issue this one.
+	sibling, _ := issue(t, "same.example.com", false, ca, caKey)
+	if got := AnalyzeChain([]*x509.Certificate{leaf, sibling}); !hasProblem(got, ProblemMissingIssuer) {
+		t.Errorf("missing issuer masked by a sibling: %v", problemNames(got))
+	}
+
 	masked := AnalyzeChain([]*x509.Certificate{leaf, stranger})
 	if !hasProblem(masked, ProblemMissingIssuer) {
 		t.Errorf("missing issuer masked by the matching names: %v", problemNames(masked))
@@ -400,6 +407,41 @@ func TestAnalyzeChain_SameNameIsNotSelfSigned(t *testing.T) {
 	whole := AnalyzeChain([]*x509.Certificate{leaf, ca})
 	if got := problemNames(whole); !slices.Equal(got, []string{"redundant root"}) {
 		t.Errorf("leaf and CA: %v, want one redundant root", got)
+	}
+}
+
+// TestAnalyzeChain_DamagedRoot: a root whose key identifiers say it signed
+// itself, with a signature that does not verify, is reported as damaged.
+func TestAnalyzeChain_DamagedRoot(t *testing.T) {
+	root, rootKey := issue(t, "Root", true, nil, nil)
+	leaf, _ := issue(t, "leaf.example.com", false, root, rootKey)
+	damaged := *root
+	damaged.AuthorityKeyId = damaged.SubjectKeyId
+	damaged.Signature = slices.Clone(root.Signature)
+	damaged.Signature[len(damaged.Signature)-1] ^= 1
+
+	for cert, want := range map[*x509.Certificate]bool{root: false, &damaged: true} {
+		r := AnalyzeChain([]*x509.Certificate{leaf, cert})
+		if got := problemNames(r); !slices.Equal(got, []string{"redundant root"}) {
+			t.Fatalf("damaged %v: %v, want one redundant root", want, got)
+		}
+		if got := strings.Contains(r.Findings[0].Detail, "does not verify"); got != want {
+			t.Errorf("damaged %v: detail %q", want, r.Findings[0].Detail)
+		}
+	}
+}
+
+// TestAnalyzeChain_SmallRSASelfSigned: crypto/rsa will not check a signature
+// from a key under 1024 bits. That is not a missing issuer. The certificate is
+// one OpenSSL made, since Go will not sign with such a key either.
+func TestAnalyzeChain_SmallRSASelfSigned(t *testing.T) {
+	block, _ := pem.Decode([]byte(rsa512SelfSigned))
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := AnalyzeChain([]*x509.Certificate{cert}); !r.OK() {
+		t.Errorf("findings: %v", problemNames(r))
 	}
 }
 
@@ -470,7 +512,14 @@ func TestSortChain_CrossSignedParent(t *testing.T) {
 	valid := mint("Issuer", rootA, later, nil)
 	expired := mint("", rootB, earlier, valid)
 	alsoValid := mint("", rootB, later, valid)
+	notYet := pathsMint(t, pathsCertOpts{isCA: true, subject: &valid.cert.Subject, key: valid.key,
+		notBefore: time.Now().AddDate(0, 1, 0), notAfter: later}, rootB)
 	leaf := pathsMint(t, pathsCertOpts{cn: "leaf", notBefore: time.Now().AddDate(0, 0, -1), notAfter: later}, valid)
+
+	// Root B ahead of the certificate it issued is not leaf-first.
+	if r := AnalyzeChain([]*x509.Certificate{leaf.cert, valid.cert, rootB.cert, alsoValid.cert}); !hasProblem(r, ProblemOutOfOrder) {
+		t.Errorf("a root ahead of what it issued: %v, want out of order", problemNames(r))
+	}
 
 	for _, tt := range []struct {
 		name string
@@ -482,6 +531,8 @@ func TestSortChain_CrossSignedParent(t *testing.T) {
 		{"both valid", []*pathsCA{leaf, valid, alsoValid}, valid},
 		{"both valid, swapped", []*pathsCA{leaf, alsoValid, valid}, alsoValid},
 		{"only an expired one", []*pathsCA{leaf, expired}, expired},
+		{"not valid yet first", []*pathsCA{leaf, notYet, valid}, valid},
+		{"roots after both", []*pathsCA{leaf, valid, alsoValid, rootA}, valid},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var certs []*x509.Certificate
@@ -513,3 +564,14 @@ func wantFix(t *testing.T, report *ChainReport, problem ChainProblem, fix string
 		}
 	}
 }
+
+const rsa512SelfSigned = `-----BEGIN CERTIFICATE-----
+MIIBVjCCAQCgAwIBAgIUVnTag1a74BkzDzzgDIuzAXwlvYwwDQYJKoZIhvcNAQEL
+BQAwITEfMB0GA1UEAwwWb2xkLWRldmljZS5leGFtcGxlLmNvbTAeFw0yNjEyMzAx
+NTI5NTZaFw0zNjEyMjcxNTI5NTZaMCExHzAdBgNVBAMMFm9sZC1kZXZpY2UuZXhh
+bXBsZS5jb20wXDANBgkqhkiG9w0BAQEFAANLADBIAkEAuMZOt4WTMoX9oA2vAwt4
+pI43LQA5op99HuBltCtM0ModDLYwSNEgL0NitMbnCtATD+z+BZNSLmmw4HZHQDho
+SQIDAQABoxAwDjAMBgNVHRMBAf8EAjAAMA0GCSqGSIb3DQEBCwUAA0EAeiIiELhM
+01LxpAbRe8yctmJr3OVyDFmg6GVccapfcNPpzFQypHKmuNtoBVjRqQkasroyiHYb
+CkPCpH7RcHnK/Q==
+-----END CERTIFICATE-----`

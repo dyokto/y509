@@ -124,11 +124,11 @@ func ConformanceFindings(certs []*x509.Certificate) []ConformanceFinding {
 // weakKey says why clients reject a public key, or returns an empty string.
 //
 // CA/Browser Forum Baseline Requirements section 6.1.5 allows RSA from 2048
-// bits and ECDSA on P-256, P-384 or P-521, and TLS 1.3 (RFC 8446 section
-// 4.2.3) has no signature scheme for anything else here. Go still accepts P-224
-// over TLS 1.2, so a chain can verify and carry this finding. P-224 is the one
-// smaller curve that gets here: Go does not parse a certificate on P-192, so
-// that one is listed as unparsed.
+// bits and ECDSA on P-256, P-384 or P-521. TLS 1.3 (RFC 8446 section 4.2.3) has
+// no signature scheme for P-224 or DSA. Go still accepts P-224 over TLS 1.2, so
+// a chain can verify and carry this finding. P-224 is the one smaller curve
+// that gets here: Go does not parse a certificate on P-192, so that one is
+// listed as unparsed.
 func weakKey(key any) string {
 	switch pub := key.(type) {
 	case *rsa.PublicKey:
@@ -174,17 +174,9 @@ func lacksSAN(cert *x509.Certificate) bool {
 	if len(cert.DNSNames) > 0 || len(cert.IPAddresses) > 0 || len(cert.URIs) > 0 {
 		return false
 	}
-	// An EKU Go has no name for, such as document signing, is only in
-	// UnknownExtKeyUsage. The certificate still has an EKU, without serverAuth.
-	if len(cert.ExtKeyUsage) == 0 && len(cert.UnknownExtKeyUsage) == 0 {
-		return true
-	}
-	for _, usage := range cert.ExtKeyUsage {
-		if usage == x509.ExtKeyUsageServerAuth || usage == x509.ExtKeyUsageAny {
-			return true
-		}
-	}
-	return false
+	// Including an EKU Go has no name for, such as document signing, which is
+	// only in UnknownExtKeyUsage.
+	return allowsServerAuth(cert)
 }
 
 // FormatConformanceFindings renders the findings for the terminal, or an empty

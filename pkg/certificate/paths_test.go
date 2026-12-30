@@ -507,7 +507,7 @@ func TestPathsP256CAWithAnotherPath(t *testing.T) {
 		{"both sent, before", []*x509.Certificate{leaf.cert, inter.cert, cross.cert}, pathsNow, PathValidates, nil, false},
 		{"both sent, after", []*x509.Certificate{leaf.cert, inter.cert, cross.cert}, cutoff, PathValidates, nil, false},
 		{"P-256 path sent, before", []*x509.Certificate{leaf.cert, cross.cert}, pathsNow, PathValidates, []PathReason{ReasonP256CA}, true},
-		{"P-256 path sent, after", []*x509.Certificate{leaf.cert, cross.cert}, cutoff, PathNeedsIntermediate, []PathReason{ReasonMissingIntermediate}, false},
+		{"P-256 path sent, after", []*x509.Certificate{leaf.cert, cross.cert}, cutoff, PathNeedsIntermediate, []PathReason{ReasonMissingIntermediate, ReasonP256CA}, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			opts.CurrentTime = tt.at

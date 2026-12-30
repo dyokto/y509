@@ -379,15 +379,21 @@ func (a *pathAnalysis) analyzeStore(store PathStore) StoreResult {
 		})
 		return true
 	})
+	var p256Rejected []PathFinding
+	var p256Chains [][]*x509.Certificate
 	if !store.P256CADistrust.IsZero() && !a.now.Before(store.P256CADistrust) {
 		chains = slices.DeleteFunc(chains, func(chain []*x509.Certificate) bool {
 			cas := p256CAs(chain)
+			if len(cas) == 0 {
+				return false
+			}
+			p256Chains = append(p256Chains, chain)
 			for _, c := range cas {
-				distrusted = append(distrusted, p256Finding(c, fmt.Sprintf(
+				p256Rejected = append(p256Rejected, p256Finding(c, fmt.Sprintf(
 					"%s has an ECDSA P-256 key, and this store's client rejects any path with a P-256 CA since %s; replace the certificate with one from a CA without P-256 in its chain",
 					commonName(c), store.P256CADistrust.UTC().Format("2006-01-02"))))
 			}
-			return len(cas) > 0
+			return true
 		})
 	}
 
@@ -397,12 +403,17 @@ func (a *pathAnalysis) analyzeStore(store PathStore) StoreResult {
 		if res.Verdict == PathNeedsIntermediate {
 			res.Findings = append(res.Findings, a.missingIntermediate(res.Paths[0]))
 		}
+		// Say so when a rejected path did better than what is left, or the
+		// verdict reads as if the server had simply sent too little.
+		if pathsBestVerdict(a.toPaths(p256Chains)) > res.Verdict {
+			res.Findings = append(res.Findings, dedupeFindings(p256Rejected)...)
+		}
 		res.Findings = append(res.Findings, a.p256Upcoming(store, res.Paths)...)
 		res.Findings = append(res.Findings, a.servedInvalid()...)
 		res.Findings = append(res.Findings, a.distrustApprox(store, res.Paths)...)
 		return res
 	}
-	if len(distrusted) > 0 {
+	if distrusted = append(distrusted, p256Rejected...); len(distrusted) > 0 {
 		res.Findings = dedupeFindings(distrusted)
 		return res
 	}

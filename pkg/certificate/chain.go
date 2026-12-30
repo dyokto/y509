@@ -199,7 +199,11 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 	// Only meaningful when the chain sorted cleanly. Otherwise `sorted` may not
 	// hold the same certificates, and the comparison would report an ordering
 	// problem that is really a sorting failure.
-	if sortErr == nil && !sameOrder(certs, sorted) {
+	//
+	// Sorted prefers a cross-sign that is valid now. A chain that sends an
+	// expired one ahead of it is still leaf-first, so it is also compared with
+	// the order that takes the parents as they came.
+	if sortErr == nil && !sameOrder(certs, sorted) && !leafFirst(certs) {
 		report.Findings = append(report.Findings, ChainFinding{
 			Problem: ProblemOutOfOrder,
 			Subject: displayName(certs[0]),
@@ -367,6 +371,13 @@ func reachableFrom(start *x509.Certificate, certs []*x509.Certificate) map[strin
 	}
 
 	return reached
+}
+
+// leafFirst reports whether each certificate comes before its issuer, going by
+// the first issuer sent where a cross-signed CA gives a choice.
+func leafFirst(certs []*x509.Certificate) bool {
+	sorted, err := sortChain(certs, nil)
+	return err == nil && sameOrder(certs, sorted)
 }
 
 // sameOrder reports whether two chains hold the same certificates in the same

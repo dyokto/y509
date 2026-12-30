@@ -30,8 +30,8 @@ The repository moved from `kanywst/y509` to `dyokto/y509`. Releases up to v1.17.
 
 [Releases](https://github.com/dyokto/y509/releases) also ship binaries for macOS, Linux and Windows, `.deb` and `.rpm` packages, checksums, cosign signatures and an SBOM.
 
-- **Windows:** without Scoop, unzip and put `y509.exe` on your `PATH`. Use Windows Terminal or any ANSI terminal. Completion: `y509 completion powershell`.
-- **Nix and the AUR:** `y509` in nixpkgs is updated by the nixpkgs bot. `y509-bin` in the AUR is maintained by someone else and repackages the release binaries.
-- **FreeBSD:** maintained as the [`security/y509`](https://www.freshports.org/security/y509/) port. If the binary package has not reached your repo yet: `make -C /usr/ports/security/y509 install clean`.
+- Windows: without Scoop, unzip and put `y509.exe` on your `PATH`. Use Windows Terminal or any ANSI terminal. Completion: `y509 completion powershell`.
+- Nix and the AUR: `y509` in nixpkgs is updated by the nixpkgs bot. `y509-bin` in the AUR is maintained by someone else and repackages the release binaries.
+- FreeBSD: maintained as the [`security/y509`](https://www.freshports.org/security/y509/) port. If the binary package has not reached your repo yet: `make -C /usr/ports/security/y509 install clean`.
 
 Then try the [quick start](../quickstart.md).

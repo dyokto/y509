@@ -309,7 +309,13 @@ func uncheckable(signer *x509.Certificate, err error) bool {
 	if err == nil {
 		return false
 	}
-	// crypto/rsa refuses keys this small with an error it does not export.
+	// The signer may not issue certificates, whatever its key.
+	var constraint x509.ConstraintViolationError
+	if errors.As(err, &constraint) {
+		return false
+	}
+	// crypto/rsa refuses keys this small, before looking at the signature, with
+	// an error it does not export.
 	if pub, ok := signer.PublicKey.(*rsa.PublicKey); ok && pub.N.BitLen() < 1024 {
 		return true
 	}

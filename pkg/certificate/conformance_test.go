@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/json"
 	"math/big"
 	"net"
@@ -81,6 +82,16 @@ func TestConformanceFindings(t *testing.T) {
 			c.DNSNames = nil
 			c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning}
 		}, ""},
+		// Document signing (RFC 9336), which Go has no constant for.
+		{"unknown eku only", func(c *x509.Certificate) {
+			c.DNSNames = nil
+			c.ExtKeyUsage = nil
+			c.UnknownExtKeyUsage = []asn1.ObjectIdentifier{{1, 3, 6, 1, 5, 5, 7, 3, 36}}
+		}, ""},
+		{"unknown eku beside serverAuth", func(c *x509.Certificate) {
+			c.DNSNames = nil
+			c.UnknownExtKeyUsage = []asn1.ObjectIdentifier{{1, 3, 6, 1, 5, 5, 7, 3, 36}}
+		}, ProblemNoSAN},
 		{"ca without san", func(c *x509.Certificate) { c.DNSNames = nil; c.IsCA = true }, ""},
 		{"no cn, no san", func(c *x509.Certificate) { c.DNSNames = nil; c.Subject = pkix.Name{} }, ""},
 		{"everything wrong", func(c *x509.Certificate) {

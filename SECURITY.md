@@ -38,10 +38,10 @@ In scope:
 - Writing outside the path the user asked for, via `export`, `--log-file`, or the default log destination
 - Leaking key material or certificate contents to a location more permissive than intended
 
-Out of scope, because it is the documented design:
+Out of scope:
 
-- The TUI handshake verifying nothing. It is an inspection tool; `validate` is what verifies
-- Reporting a chain as `self-anchored`, `broken`, or misconfigured. That is the tool working
+- The TUI handshake not verifying the chain. That is by design; `validate` verifies
+- Reporting a chain as `self-anchored`, `broken`, or misconfigured
 - Bugs in Go or in dependencies. Report those upstream; if y509 needs a version bump, a normal issue or PR is fine
 
 ## Downstream packagers

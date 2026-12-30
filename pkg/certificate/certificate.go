@@ -150,15 +150,14 @@ func readInput(filename string) ([]byte, error) {
 // SortChain sorts certificates into valid chains [Leaf, Intermediate, Root].
 //
 // A cross-signed CA is several certificates that each signed the same child.
-// The chain follows one inside its validity period if there is one, and the
-// first in the input among equals.
+// The chain follows the first in the input. AnalyzeChain prefers one that is
+// valid now.
 func SortChain(certs []*x509.Certificate) ([]*x509.Certificate, error) {
-	now := time.Now()
-	return sortChain(certs, func(c *x509.Certificate) bool { return withinValidity(c, now) })
+	return sortChain(certs, nil)
 }
 
-// sortChain is SortChain with the preference among several parents given. A nil
-// prefer takes the first in the input.
+// sortChain is SortChain with a preference among several parents. The first in
+// the input that prefer accepts wins, or the first of all if it accepts none.
 func sortChain(certs []*x509.Certificate, prefer func(*x509.Certificate) bool) ([]*x509.Certificate, error) {
 	if len(certs) == 0 {
 		return nil, nil

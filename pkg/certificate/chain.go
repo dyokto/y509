@@ -1,11 +1,13 @@
 package certificate
 
 import (
+	"bytes"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // ChainProblem is something wrong with how a chain was presented, as opposed to
@@ -72,9 +74,10 @@ type ChainFinding struct {
 type ChainReport struct {
 	// Sent is the chain in the order it was presented.
 	Sent []*x509.Certificate
-	// Sorted is the chain rebuilt leaf-first.
+	// Sorted is the chain rebuilt leaf-first. Through a cross-signed CA it
+	// follows a certificate that is valid now, if one was sent.
 	Sorted []*x509.Certificate
-	// SortErr is whatever SortChain made of the input. It is carried here so a
+	// SortErr is whatever sorting made of the input. It is carried here so a
 	// caller that needs the sorted chain does not have to sort it a second time.
 	SortErr error
 	// Findings are the problems with how it was presented, in the order they
@@ -120,7 +123,8 @@ func AnalyzeChain(certs []*x509.Certificate) *ChainReport {
 		return report
 	}
 
-	sorted, sortErr := SortChain(certs)
+	now := time.Now()
+	sorted, sortErr := sortChain(certs, func(c *x509.Certificate) bool { return withinValidity(c, now) })
 	report.Sorted = sorted
 	report.SortErr = sortErr
 
@@ -267,7 +271,8 @@ func chainTerminus(sorted []*x509.Certificate) *x509.Certificate {
 //
 // Unlike isGenuinelySelfSigned, it gives a signature Go cannot check (SLH-DSA,
 // MD5) the benefit of the doubt. Otherwise every such root would be taken for a
-// certificate with a missing issuer.
+// certificate with a missing issuer. Key identifiers that differ settle
+// those the other way: the certificate names another key as its signer.
 //
 // A root with a corrupted signature is not self-signed by this test, and gets
 // no finding of its own: it looks the same as a CA's new key certified by its
@@ -278,8 +283,15 @@ func looksSelfSigned(cert *x509.Certificate) bool {
 		return false
 	}
 	err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature)
+	if err == nil {
+		return true
+	}
+	if len(cert.AuthorityKeyId) > 0 && len(cert.SubjectKeyId) > 0 &&
+		!bytes.Equal(cert.AuthorityKeyId, cert.SubjectKeyId) {
+		return false
+	}
 	var insecure x509.InsecureAlgorithmError
-	return err == nil || errors.Is(err, x509.ErrUnsupportedAlgorithm) || errors.As(err, &insecure)
+	return errors.Is(err, x509.ErrUnsupportedAlgorithm) || errors.As(err, &insecure)
 }
 
 // findIssuer picks, from the certificates whose subject matches the child's
@@ -381,7 +393,7 @@ func reachableFrom(start *x509.Certificate, certs []*x509.Certificate) map[strin
 // leafFirst reports whether each certificate comes before its issuer, going by
 // the first issuer sent where a cross-signed CA gives a choice.
 func leafFirst(certs []*x509.Certificate) bool {
-	sorted, err := sortChain(certs, nil)
+	sorted, err := SortChain(certs)
 	return err == nil && sameOrder(certs, sorted)
 }
 

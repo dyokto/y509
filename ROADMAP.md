@@ -42,7 +42,7 @@ A CRL that verified is cached under the user cache directory for up to an hour, 
 The conformance checks are hand-rolled rather than taken from zlint, which mostly checks a CA's obligations and predicts no client failure. `conformance`, gated by `fail-on: conformance`, reports:
 
 - a SHA-1 or MD5 signature
-- RSA under 2048 bits
+- RSA under 2048 bits, ECDSA on P-224, or DSA
 - a CN-only server certificate
 - a SAN entry with the wrong class, constructed bit or tag, which Go skips but a tag-number-only parser reads as a name, as in Istio's GHSA-jjv7-h974-mjch
 - a SPIFFE ID in a dNSName or rfc822Name

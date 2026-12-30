@@ -1,6 +1,9 @@
 package certificate
 
 import (
+	"crypto/dsa" //nolint:staticcheck // only to recognise a DSA key and report it
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rsa"
 	"crypto/x509"
 	"fmt"
@@ -67,12 +70,11 @@ func ConformanceFindings(certs []*x509.Certificate) []ConformanceFinding {
 			})
 		}
 
-		if pub, ok := cert.PublicKey.(*rsa.PublicKey); ok && pub.N.BitLen() < minRSABits {
+		if detail := weakKey(cert.PublicKey); detail != "" {
 			out = append(out, ConformanceFinding{
 				Problem: ProblemWeakKey,
 				Subject: name,
-				Detail: fmt.Sprintf("an RSA key of %d bits, below the %d bits clients require; reissue it with a new key of at least %d bits",
-					pub.N.BitLen(), minRSABits, minRSABits),
+				Detail:  detail,
 			})
 		}
 
@@ -117,6 +119,31 @@ func ConformanceFindings(certs []*x509.Certificate) []ConformanceFinding {
 		}
 	}
 	return out
+}
+
+// weakKey says why clients reject a public key, or returns an empty string.
+//
+// CA/Browser Forum Baseline Requirements section 6.1.5 allows RSA from 2048
+// bits and ECDSA on P-256, P-384 or P-521, and TLS 1.3 (RFC 8446 section
+// 4.2.3) has no signature scheme for anything else here. Go still accepts P-224
+// over TLS 1.2, so a chain can verify and carry this finding. P-224 is the one smaller curve that
+// gets here: Go does not parse a certificate on P-192, so that one is listed
+// as unparsed.
+func weakKey(key any) string {
+	switch pub := key.(type) {
+	case *rsa.PublicKey:
+		if pub.N.BitLen() < minRSABits {
+			return fmt.Sprintf("an RSA key of %d bits, below the %d bits clients require; reissue it with a new key of at least %d bits",
+				pub.N.BitLen(), minRSABits, minRSABits)
+		}
+	case *ecdsa.PublicKey:
+		if pub.Curve == elliptic.P224() {
+			return "an ECDSA key on P-224, which the CA/Browser Forum does not allow and TLS 1.3 cannot sign with; reissue it with a new key on P-256 or P-384"
+		}
+	case *dsa.PublicKey:
+		return "a DSA key, which the CA/Browser Forum does not allow and TLS 1.3 cannot sign with; reissue it with a new ECDSA or RSA key"
+	}
+	return ""
 }
 
 // weakSignatureAlgorithm reports the signature algorithms clients no longer

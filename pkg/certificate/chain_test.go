@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // hasProblem reports whether the report contains a finding of the given kind.
@@ -413,6 +414,52 @@ func TestAnalyzeChain_UncheckableSelfSignature(t *testing.T) {
 		if r := AnalyzeChain([]*x509.Certificate{&c}); !r.OK() {
 			t.Errorf("%v: %v", alg, problemNames(r))
 		}
+	}
+}
+
+// TestSortChain_CrossSignedParent: with two certificates for the CA that signed
+// the leaf, the chain follows the valid one wherever it sat, and the first of
+// two valid ones. Either order was sent leaf-first.
+func TestSortChain_CrossSignedParent(t *testing.T) {
+	mint := func(cn string, parent *pathsCA, notAfter time.Time, like *pathsCA) *pathsCA {
+		o := pathsCertOpts{cn: cn, isCA: true, notBefore: time.Now().AddDate(-2, 0, 0), notAfter: notAfter}
+		if like != nil {
+			o.subject, o.key = &like.cert.Subject, like.key
+		}
+		return pathsMint(t, o, parent)
+	}
+	later, earlier := time.Now().AddDate(1, 0, 0), time.Now().AddDate(0, 0, -1)
+	rootA := mint("Root A", nil, later, nil)
+	rootB := mint("Root B", nil, later, nil)
+	valid := mint("Issuer", rootA, later, nil)
+	expired := mint("", rootB, earlier, valid)
+	alsoValid := mint("", rootB, later, valid)
+	leaf := pathsMint(t, pathsCertOpts{cn: "leaf", notBefore: time.Now().AddDate(0, 0, -1), notAfter: later}, valid)
+
+	for _, tt := range []struct {
+		name string
+		in   []*pathsCA
+		want *pathsCA
+	}{
+		{"expired last", []*pathsCA{leaf, valid, expired}, valid},
+		{"expired first", []*pathsCA{leaf, expired, valid}, valid},
+		{"both valid", []*pathsCA{leaf, valid, alsoValid}, valid},
+		{"both valid, swapped", []*pathsCA{leaf, alsoValid, valid}, alsoValid},
+		{"only an expired one", []*pathsCA{leaf, expired}, expired},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var certs []*x509.Certificate
+			for _, c := range tt.in {
+				certs = append(certs, c.cert)
+			}
+			report := AnalyzeChain(certs)
+			if len(report.Sorted) != len(certs) || !report.Sorted[0].Equal(leaf.cert) || !report.Sorted[1].Equal(tt.want.cert) {
+				t.Errorf("sorted chain does not go from the leaf to the expected issuer")
+			}
+			if hasProblem(report, ProblemOutOfOrder) {
+				t.Errorf("a leaf-first chain was called out of order")
+			}
+		})
 	}
 }
 

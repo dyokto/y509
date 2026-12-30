@@ -218,19 +218,14 @@ func FetchChain(ctx context.Context, addr string, opts ConnectOptions) (*Connect
 }
 
 // stapleIssuer returns the certificate that issued leaf, or nil when the server
-// did not send it. The next certificate sent is not always the issuer, and
-// checking a good staple against the wrong one would call it forged.
+// did not send it. The next certificate sent is not always the issuer, nor is
+// one with the issuer's name, and checking a good staple against the wrong one
+// would call it forged.
 func stapleIssuer(leaf *x509.Certificate, rest []*x509.Certificate) *x509.Certificate {
 	if IsSelfSigned(leaf) {
 		return leaf
 	}
-	var named []*x509.Certificate
-	for _, c := range rest {
-		if c.Subject.String() == leaf.Issuer.String() {
-			named = append(named, c)
-		}
-	}
-	return findIssuer(leaf, named)
+	return IssuerOf(leaf, rest)
 }
 
 // normalizeAddress turns the many ways a user names a server into a host:port

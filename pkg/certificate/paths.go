@@ -403,6 +403,8 @@ func (a *pathAnalysis) analyzeStore(store PathStore) StoreResult {
 		if res.Verdict == PathNeedsIntermediate {
 			res.Findings = append(res.Findings, a.missingIntermediate(res.Paths[0]))
 		}
+		// Paths lists only what the client still accepts, so a rejected path
+		// shows up as a finding or not at all.
 		// Say so when a rejected path did better than what is left, or the
 		// verdict reads as if the server had simply sent too little.
 		if pathsBestVerdict(a.toPaths(p256Chains)) > res.Verdict {
